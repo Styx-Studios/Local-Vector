@@ -764,16 +764,17 @@ fn idle(app: &mut LocalvectorApp, ctx: &egui::Context, time: &mut f64, secs: f64
         if done(app) {
             return true;
         }
+        // The look runs on a worker thread, in real time: the clock waits for it, else a busy
+        // machine's slow look outlasts the simulated seconds and the test fails at random. This
+        // comes before the end check, so the idle span never ends with a look still running.
+        if app.session.link_scan.is_some() && std::time::Instant::now() < real_end {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            continue;
+        }
         let next = *time + wait.as_secs_f64().max(1.0 / 60.0);
         if next > end {
             *time = end;
             return false;
-        }
-        // The look runs on a worker thread, in real time: the clock waits for it, else a busy
-        // machine's slow look outlasts the simulated seconds and the test fails at random.
-        if app.session.link_scan.is_some() && std::time::Instant::now() < real_end {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            continue;
         }
         *time = next;
     }
