@@ -216,8 +216,8 @@ foreach ($f in 'localvector.exe', 'localvector-cli.exe', 'portable.txt') {
 }
 Remove-Item -Recurse -Force $Check -ErrorAction SilentlyContinue
 
-# Smoke-test the CLI when this machine can run it. An ARM64 build made on an x64 runner can't run
-# here; the release job installs and runs it on a Windows 11 ARM64 runner instead.
+# Smoke-test the CLI when this machine can run it: a build for another architecture (an arm64
+# build on an x64 host) cannot run here.
 $HostArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
 if ($Arch -ne 'arm64' -or $HostArch -eq 'arm64') {
   Invoke-Native 'localvector-cli --version' { & (Join-Path $Stage 'localvector-cli.exe') --version }

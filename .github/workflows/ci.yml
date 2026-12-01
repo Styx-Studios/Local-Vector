@@ -5,7 +5,7 @@ name: CI
 # organização (o gate compartilhado do upstream foi substituído no rebrand).
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, "opencode/**", "claude/**"]
   pull_request:
   workflow_dispatch:
 
