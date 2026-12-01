@@ -51,5 +51,4 @@ in English. Only Georgian has had native review.
 ## Suite
 
 Since 2026-11 the app follows the craft standard (kittest guards, dialogs at the minimum width, AA
-contrast on the accent, craft-palette/update/icons); what changes in the shell comes from
-`C:\Dev\docs\planos\padrao-craft.md` (dev-notes repo).
+contrast on the accent, craft-palette/update/icons).

@@ -1,7 +1,7 @@
 # Upstream sync
 
 The Local suite's port/rebrand: main is ours, the upstream is a source of candidate changes and
-nothing enters without review. General rules in `docs/planos/licoes-de-porta.md` (dev-notes).
+nothing enters without review.
 
 ## Base
 
@@ -13,6 +13,13 @@ nothing enters without review. General rules in `docs/planos/licoes-de-porta.md`
 - Fork: `Styx-Studios/Local-Vector`, own version on the `0.22.x` line.
 - Nothing is read from `C:\Dev\storytold` in build, test or release; the folder is only a local
   reference for the `sync-upstream` skill.
+
+## Vendored winprint.rs
+
+`libs/winprint.rs` comes from `storytold/winprint.rs`. `6758393` (the PDFium download's build-dependencies
+optional behind the `pdfium` feature, with the `build.rs` code in a module under the same feature) was brought in
+separately. The app uses `winprint` with `default-features = false`; `reqwest`, `sigstore-*` and `aws-lc-sys` stopped
+being compiled.
 
 ## Vendored craft-update: the suite's permanent fork (outside the sync)
 
