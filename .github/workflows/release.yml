@@ -23,7 +23,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Fontes japonesas vendored
-        run: 'echo "CRAFT_FONTS_DIR=$env:GITHUB_WORKSPACE\assets\craft-fonts" >> $env:GITHUB_ENV'
+        run: |
+          echo "CRAFT_FONTS_DIR=$env:GITHUB_WORKSPACE\assets\craft-fonts" >> $env:GITHUB_ENV
+          echo "CRAFT_FONTS_REQUIRED=1" >> $env:GITHUB_ENV
       - name: WiX Toolset
         run: dotnet tool install --global wix --version 5.0.2
       - name: Extensões WiX (UI + Util, pinadas - o MSI usa WixUI_Minimal e a Util; releasing.md)
@@ -44,7 +46,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Fontes japonesas vendored
-        run: echo "CRAFT_FONTS_DIR=$GITHUB_WORKSPACE/assets/craft-fonts" >> "$GITHUB_ENV"
+        run: |
+          echo "CRAFT_FONTS_DIR=$GITHUB_WORKSPACE/assets/craft-fonts" >> "$GITHUB_ENV"
+          echo "CRAFT_FONTS_REQUIRED=1" >> "$GITHUB_ENV"
       - name: Dependências de empacotamento
         run: |
           ok=0
@@ -127,10 +131,13 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          find . -type f ! -name 'SHA256SUMS.txt' -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          find . -type f ! -name 'SHA256SUMS.txt' -execdir sha256sum {} + | sort -k 2 > SHA256SUMS.txt
       - name: Assina os assets (minisign)
         run: |
           set -euo pipefail
+          key="$RUNNER_TEMP/minisign-suite.key"
+          # A chave sai do runner em qualquer saída, inclusive as antecipadas abaixo.
+          trap 'rm -f "$key"' EXIT
           # Política transitória: falha de assinatura NUNCA trava a release —
           # pula com aviso e a release sai sem .minisig (auditável na release).
           if [ -z "${MINISIGN_KEY:-}" ] || [ -z "${MINISIGN_PASSPHRASE:-}" ]; then
@@ -141,7 +148,6 @@ jobs:
             echo "::warning::apt não instalou minisign — release publicada SEM assinatura"
             exit 0
           fi
-          key="$RUNNER_TEMP/minisign-suite.key"
           printf '%s' "$MINISIGN_KEY" > "$key"
           chmod 600 "$key"
           cd dist
@@ -158,7 +164,6 @@ jobs:
               exit 0
             fi
           done <<< "$files"
-          rm -f "$key"
         env:
           MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
           MINISIGN_PASSPHRASE: ${{ secrets.MINISIGN_PASSPHRASE }}

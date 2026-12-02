@@ -34,7 +34,7 @@ case "$(uname -m)" in
   arm64 | aarch64) HOST_ARCH=aarch64 ;;
   *) echo "unsupported architecture $(uname -m)" >&2; exit 2 ;;
 esac
-# The release workflow cross-compiles aarch64 on x86_64 by setting CARGO_BUILD_TARGET; the arch follows the target.
+# The arch follows the target when a caller cross-compiles through CARGO_BUILD_TARGET.
 ARCH="$HOST_ARCH"
 BIN="$CARGO_TARGET_DIR/release"
 if [[ -n "${CARGO_BUILD_TARGET:-}" ]]; then

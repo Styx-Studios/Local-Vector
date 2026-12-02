@@ -183,14 +183,15 @@ if has appimage; then
   # A .zsync left by an earlier run would hide a missing zsyncmake and describe another file.
   rm -f "$OUT.zsync"
   # Update information: AppImageUpdate, AppImageLauncher and the like read it from the file and
-  # fetch only the blocks that changed in a newer release, through the .zsync published next to
-  # each AppImage on GitHub Releases. `latest` is the newest published release that is not a
-  # pre-release. A fork's builds point at its own releases through GITHUB_REPOSITORY.
+  # fetch only the blocks that changed in a newer release, through the .zsync written next to the
+  # AppImage when the host has zsyncmake (the CI does not, so its AppImages ship without one).
+  # `latest` is the newest published release that is not a pre-release. A fork's builds point at
+  # its own releases through GITHUB_REPOSITORY.
   REPO="${GITHUB_REPOSITORY:-Styx-Studios/Local-Vector}"
   UPDATE_INFO="gh-releases-zsync|${REPO%%/*}|${REPO#*/}|latest|localvector-*-linux-$ARCH.AppImage.zsync"
   # Extract-and-run: works without FUSE (containers, CI). The output embeds the static runtime,
-  # so users don't need libfuse2 either. With zsyncmake on the host (CI installs the zsync
-  # package) appimagetool also writes the .zsync, into its working directory, hence the cd.
+  # so users don't need libfuse2 either. With zsyncmake on the host appimagetool also writes the
+  # .zsync, into its working directory, hence the cd.
   (cd "$DIST" && ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" --no-appstream --runtime-file "$RUNTIME" -u "$UPDATE_INFO" "$APPDIR" "$OUT")
   echo "wrote $OUT"
   if [[ -s "$OUT.zsync" ]]; then
