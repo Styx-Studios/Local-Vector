@@ -192,6 +192,20 @@ fn prefs_serde_round_trip_and_tolerates_missing_fields() {
     assert_eq!(partial.corner_radius, 12.0);
 }
 
+/// General › Check for Updates at Startup: a preference file written before it existed opens with
+/// it on, and off it stays off through a save and a load.
+#[test]
+fn check_updates_at_startup_defaults_to_on_and_round_trips_off() {
+    let old: Prefs = serde_json::from_value(json!({"showHomeScreen": false})).unwrap();
+    assert!(old.check_updates_at_startup);
+    let mut s = Session::new();
+    s.execute("prefs.set", &json!({"key": "checkUpdatesAtStartup", "value": false})).unwrap();
+    assert!(!s.prefs.check_updates_at_startup);
+    assert_eq!(s.prefs.to_json()["checkUpdatesAtStartup"], json!(false));
+    let back: Prefs = serde_json::from_value(s.prefs.to_json()).unwrap();
+    assert!(!back.check_updates_at_startup);
+}
+
 /// Performance › Graphics Processor (#306, #502): automatic by default, set by value or label,
 /// kept through a save/load round trip, and a bad value (0.5.0's `powerSaving` among them) is an
 /// error that changes nothing.

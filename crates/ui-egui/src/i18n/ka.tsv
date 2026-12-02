@@ -3180,6 +3180,7 @@ theme	Appearance	იერსახე
 	Show Indic Options	ინდური პარამეტრების ჩვენება
 	Show Pixel Grid (Above 600% Zoom)	პიქსელური ბადის ჩვენება (600%-ზე მეტ მასშტაბზე)
 	Show Slice Numbers	ნაჭრების ნომრების ჩვენება
+	Check for updates at startup	განახლებების შემოწმება გაშვებისას
 	Show The Home Screen When No Documents Are Open	საწყისი ეკრანის ჩვენება, როცა დოკუმენტი არ არის გახსნილი
 	Show Tool Tips	მინიშნებების ჩვენება
 	Size/Leading	ზომა/სტრიქონთა დაშორება

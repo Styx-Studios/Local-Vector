@@ -392,3 +392,33 @@ fn hyphenation_exceptions_dialog_ok_reaches_the_hyphenator() {
     assert!(localvector_text::hyphen::hyphen_points("typography").is_empty());
     assert_eq!(localvector_text::hyphen::hyphen_points("happen"), vec![3]);
 }
+
+/// General › Check for Updates at Startup: a checkbox, checked as it ships; clicking it unchecks
+/// it, and OK turns the preference off.
+#[test]
+fn check_for_updates_at_startup_is_a_checkbox_that_turns_the_preference_off() {
+    use egui_kittest::kittest::Queryable;
+    let mut a = app();
+    open(&mut a, Some("General"));
+    assert!(a.session.prefs.check_updates_at_startup, "on as it ships");
+    let mut fonts = false;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 900.0)).build_ui_state(
+        move |ui, app: &mut LocalvectorApp| {
+            if !std::mem::replace(&mut fonts, true) {
+                crate::theme::install_fonts(ui.ctx());
+                return;
+            }
+            show(app, ui.ctx());
+        },
+        a,
+    );
+    h.run_steps(5);
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Check for updates at startup").click();
+    h.run_steps(2);
+    assert_eq!(h.state().ui.dialog.as_ref().map(|d| d.bool("checkUpdatesAtStartup")), Some(false), "the click unchecks it");
+    h.get_by_label("OK").click();
+    h.run_steps(2);
+    assert!(h.state().ui.dialog.is_none());
+    assert!(!h.state().session.prefs.check_updates_at_startup);
+    assert_eq!(h.state().ui.engine_prefs["checkUpdatesAtStartup"], json!(false));
+}
