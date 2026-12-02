@@ -28,6 +28,16 @@ fn arb_color() -> impl Strategy<Value = Color> {
     (0u8..=255, 0u8..=255, 0u8..=255).prop_map(|(r, g, b)| Color::rgb8(r, g, b))
 }
 
+/// Largest fraction of pixels allowed to differ in `plain_art_survives_visually`.
+///
+/// The round trip itself is lossless to ~1e-3 units (see `path_bounds_survive`); what differs is
+/// the curve: an exported `<ellipse>` is re-imported as eight cubics instead of four, and the
+/// rasterizer flattens the two sets of curves differently. On thin, high-aspect shapes (for example
+/// 11 x 75 units) that moves edge pixels by up to ~0.25 coverage. The bad-pixel count grows with the
+/// total edge length, so a few thin shapes cross the old 0.2% limit. Measured over ~70k random cases:
+/// about 1 in 20k exceeded 0.2% and the worst seen was 0.34%, so the limit is 0.6%, with margin.
+const PLAIN_ART_MAX_BAD: f64 = 0.006;
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 48, failure_persistence: None, ..ProptestConfig::default() })]
 
@@ -55,7 +65,7 @@ proptest! {
         }
         let d = b.build();
         let back = import(&export(&d, &ExportOptions::default())).unwrap();
-        assert_similar(&render_artboard(&d), &render_artboard(&back), 6.0, 0.002);
+        assert_similar(&render_artboard(&d), &render_artboard(&back), 6.0, PLAIN_ART_MAX_BAD);
     }
 
     /// Path geometry survives within the export precision.
@@ -117,4 +127,26 @@ fn rect_survives_visually_with_stroke() {
     let d = b.build();
     let back = import(&export(&d, &ExportOptions::default())).unwrap();
     assert_similar(&render_artboard(&d), &render_artboard(&back), 4.0, 0.001);
+}
+
+/// Regression for A-006: a thin ellipse (11.5 x 75.3, touching the artboard top) gave 0.38% bad
+/// pixels, above the old 0.2% limit, purely from curve flattening differences.
+#[test]
+fn thin_ellipse_survives_visually() {
+    use localvector_geom::{Anchor, Point, SubPath};
+    let a = |p: (f64, f64), i: (f64, f64), o: (f64, f64)| Anchor::with_handles(Point::new(p.0, p.1), Point::new(i.0, i.1), Point::new(o.0, o.1));
+    let path = PathData::single(SubPath::new(
+        vec![
+            a((77.76921273342558, 37.66067524556655), (77.76921273342558, 58.460091852023034), (77.76921273342558, 16.86125863911007)),
+            a((83.5280928216235, 0.0), (80.34755117280757, 0.0), (86.70863447043943, 0.0)),
+            a((89.28697290982143, 37.66067524556655), (89.28697290982143, 16.86125863911007), (89.28697290982143, 58.460091852023034)),
+            a((83.5280928216235, 75.3213504911331), (86.70863447043943, 75.3213504911331), (80.34755117280757, 75.3213504911331)),
+        ],
+        true,
+    ));
+    let mut b = DocBuilder::new(200.0, 200.0);
+    b.path(path, Appearance::basic(Paint::solid(Color::BLACK), Paint::None, 0.0), |n| n.opacity = 0.845);
+    let d = b.build();
+    let back = import(&export(&d, &ExportOptions::default())).unwrap();
+    assert_similar(&render_artboard(&d), &render_artboard(&back), 6.0, PLAIN_ART_MAX_BAD);
 }
