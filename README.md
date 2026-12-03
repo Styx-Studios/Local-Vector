@@ -65,8 +65,8 @@ What works well, what is weak and what is planned is in the [roadmap](ROADMAP.md
 
 - Your documents never leave the computer.
 - When the app starts, in the background, it asks GitHub whether a newer release exists; Help ▸ Check
-  for Updates runs one by hand. The startup check runs once per launch, and there is no setting to
-  turn it off yet.
+  for Updates runs one by hand. The startup check runs once per launch, and "Check for updates at
+  startup" in Settings turns it off.
 - There is no AI in the app: no chat, no provider, no key. Agents drive it the other way round: an
   assistant you run yourself (any MCP client, or the CLI) can draw, edit and export through
   `localvector-cli mcp` ([docs/mcp.md](docs/mcp.md)). Nothing is sent anywhere unless your own
