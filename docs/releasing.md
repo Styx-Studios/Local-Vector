@@ -101,7 +101,7 @@ documentation and the embedded fonts' licences.
   runtime and are recommendations; the GPU libraries are hard dependencies, as listed above.
 - **AppImage.** Built with a pinned appimagetool 1.9.1 and a pinned type2 runtime, both verified by
   SHA-256. The file embeds the update information
-  `gh-releases-zsync|Anon5T4R|Local-Vector|latest|localvector-*-linux-x86_64.AppImage.zsync`
+  `gh-releases-zsync|Styx-Studios|Local-Vector|latest|localvector-*-linux-x86_64.AppImage.zsync`
   (`GITHUB_REPOSITORY` overrides the repository for a fork). `package.sh` writes the matching
   `.zsync` only when `zsyncmake` (the `zsync` package) is installed; the job installs no zsync
   package, so whether a release carries a `.zsync` depends on the runner image providing the tool.
