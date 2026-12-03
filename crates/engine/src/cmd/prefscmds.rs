@@ -143,6 +143,7 @@ pub const PREF_SPECS: &[PrefSpec] = &[
     p!("antiAliasedArtwork", "General", "Options", "Anti-aliased Artwork", bool),
     p!("selectSameTintPercent", "General", "Options", "Select Same Tint %", bool),
     p!("showHomeScreen", "General", "Options", "Show The Home Screen When No Documents Are Open", bool),
+    p!("checkUpdatesAtStartup", "General", "Options", "Check for updates at startup", bool),
     p!("usePreviewBounds", "General", "Options", "Use Preview Bounds", bool),
     p!("displayPrintSize", "General", "Options", "Display Print Size at 100% Zoom", bool),
     p!("doubleClickToIsolate", "General", "Options", "Double Click To Isolate", bool),

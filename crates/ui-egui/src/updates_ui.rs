@@ -1,5 +1,6 @@
 //! Software updates, background check at startup, and startup prompt modal.
 
+use localvector_engine::Prefs;
 use serde_json::Value;
 
 use crate::LocalvectorApp;
@@ -9,7 +10,8 @@ use craft_update::{CheckResultDialog, CheckResultResponse};
 
 pub(crate) struct Runtime {
     updater: Updater,
-    /// The desktop app turns the check at start on; tests and the web build leave it off.
+    /// The desktop app turns the check at start on; tests and the web build leave it off. General ›
+    /// Check for Updates at Startup turns it off too.
     startup_check: bool,
     check_requested: bool,
     /// The context of the last frame, to wake the UI when a check is queued from a menu callback.
@@ -31,7 +33,8 @@ impl Default for Runtime {
 }
 
 impl LocalvectorApp {
-    /// Whether the app asks for a newer release when it starts (off until the desktop app turns it on).
+    /// Whether the app asks for a newer release when it starts (off until the desktop app turns it
+    /// on; the preference General › Check for Updates at Startup can turn it off).
     pub fn set_startup_update_check(&mut self, on: bool) {
         self.updates_rt.startup_check = on;
     }
@@ -48,13 +51,21 @@ pub(crate) fn check(app: &mut LocalvectorApp) -> Result<Value, String> {
     }
 }
 
+/// Whether the check at start runs: the preference, on by default. The decision is a function of
+/// its own because really calling the check goes to the network, which tests don't.
+fn check_at_start_enabled(prefs: &Prefs) -> bool {
+    prefs.check_updates_at_startup
+}
+
 pub(crate) fn tick(app: &mut LocalvectorApp, ctx: &egui::Context) {
+    // Tests and the web build leave the app's own check at start off (`Runtime::startup_check`).
+    let startup = app.updates_rt.startup_check && check_at_start_enabled(&app.session.prefs);
     {
         let rt = &mut app.updates_rt;
         rt.repaint = Some(ctx.clone());
         if std::mem::take(&mut rt.check_requested) {
             rt.updater.check_now(ctx);
-        } else if rt.startup_check {
+        } else if startup {
             rt.updater.check_at_start(ctx);
         }
         rt.updater.tick(ctx);
@@ -102,6 +113,13 @@ mod tests {
     use super::*;
     use craft_update::updater::Status;
     use localvector_engine::Session;
+
+    /// General › Check for Updates at Startup: on as it ships, and off turns the check at start off.
+    #[test]
+    fn check_at_start_follows_the_preference() {
+        assert!(check_at_start_enabled(&Prefs::default()));
+        assert!(!check_at_start_enabled(&Prefs { check_updates_at_startup: false, ..Default::default() }));
+    }
 
     #[test]
     fn default_runtime_is_idle() {

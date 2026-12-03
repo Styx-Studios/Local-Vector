@@ -3567,6 +3567,7 @@ theme	Appearance	Ulkoasu
 	Show Indic Options	Näytä intialaisten kielten asetukset
 	Show Pixel Grid (Above 600% Zoom)	Näytä pikseliruudukko (yli 600 %:n zoomaus)
 	Show Slice Numbers	Näytä viipaleiden numerot
+	Check for updates at startup	Tarkista päivitykset käynnistyksen yhteydessä
 	Show The Home Screen When No Documents Are Open	Näytä aloitusnäyttö, kun asiakirjoja ei ole avoinna
 	Show Tool Tips	Näytä työkaluvihjeet
 	Size/Leading	Koko/riviväli

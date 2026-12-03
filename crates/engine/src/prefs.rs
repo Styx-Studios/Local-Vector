@@ -26,6 +26,9 @@ pub struct Prefs {
     pub anti_aliased_artwork: bool,
     pub select_same_tint_percent: bool,
     pub show_home_screen: bool,
+    /// Check for Updates at Startup: the app looks for a newer release when it starts (Help ›
+    /// Check for Updates still does when it is off).
+    pub check_updates_at_startup: bool,
     pub use_preview_bounds: bool,
     /// Align panel menu › Align to Glyph Bounds › Point Text: Align and Distribute measure point
     /// type by the ink of its glyphs instead of its em box.
@@ -331,6 +334,7 @@ impl Default for Prefs {
             anti_aliased_artwork: true,
             select_same_tint_percent: false,
             show_home_screen: true,
+            check_updates_at_startup: true,
             use_preview_bounds: false,
             align_glyph_bounds_point: false,
             align_glyph_bounds_area: false,
