@@ -95,17 +95,8 @@ Windows 10/11 (x64): `.msi` installer or portable `.zip`. Linux (x86_64): `.AppI
 release workflow does not publish.
 
 Releases carry a `SHA256SUMS.txt`, and the updater refuses a file that neither GitHub's per-file
-digest nor that list vouches for. The release workflow also signs each file with
-[minisign](https://jedisct1.github.io/minisign/), the same key as every Local app; when the signing
-secret is missing, or a signature fails to verify against the committed public key, the release
-ships unsigned and the run says so. The updater checks the signature and, for now, only logs a
-failure. To check a file yourself:
-
-```sh
-minisign -Vm <file> -P RWTqN+hTTCFbDCGCA1cEJRLp2FSluxIUiJfqdoAYwkwNNVH5MTYH8qSN
-```
-
-The public key is also in [packaging/minisign.pub](packaging/minisign.pub).
+digest nor that list vouches for. To check a download yourself, compare its hash with the file's line
+there (`sha256sum <file>` on Linux, `Get-FileHash <file>` in PowerShell).
 
 ## Where it comes from
 
@@ -147,7 +138,7 @@ editor to copy what it does.
 | `apps/localvector` | the desktop app |
 | `apps/localvector-cli` | the command-line tool, the JSON control channel and `localvector-cli mcp` |
 | `libs/` | the forked or vendored libraries (egui, winit, the pure-Rust TLS provider) and the shared craft libraries |
-| `packaging/` | installers, icons and the minisign public key |
+| `packaging/` | installers and icons |
 | `xtask/` | the local checks (`cargo xtask ci`) |
 
 The design notes are in [docs/architecture.md](docs/architecture.md).
@@ -170,7 +161,7 @@ network. A build without `CRAFT_FONTS_DIR` compiles and uses the system's fonts.
 
 Local Vector follows the same rules as every Local app: local files and no account, Rust only
 (including the UI and the cryptography), one self-contained repository per app, forks with selective
-sync, governed dependencies, signed releases built from a tag, and MCP so agents can use the app.
+sync, governed dependencies, releases built from a tag, and MCP so agents can use the app.
 Most of the code is written by AI coding agents (Claude Code and OpenCode) from written plans,
 reviewed by the maintainer and held to the same checks and CI. The reasons for each decision:
 [How we make the Local apps](https://github.com/Styx-Studios/.github/blob/main/profile/README.md#how-we-make-the-local-apps).

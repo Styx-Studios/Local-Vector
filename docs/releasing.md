@@ -12,7 +12,7 @@ What the release contains:
 | `windows` | `windows-latest` | `localvector-<v>-windows-x64.msi`, `localvector-<v>-windows-x64-portable.zip` |
 | `linux` | `ubuntu-22.04` | `localvector-<v>-linux-x86_64.{AppImage,deb,rpm,tar.gz}`, `localvector-cli-<v>-linux-x86_64.tar.gz` |
 | `arch` | `ubuntu-latest`, in the `archlinux:base` container | `localvector-<v>-linux-x86_64.pkg.tar.zst` |
-| `publish` | `ubuntu-latest` | `SHA256SUMS.txt`, plus a `<asset>.minisig` beside each file of the three jobs when the minisign key is configured |
+| `publish` | `ubuntu-latest` | `SHA256SUMS.txt` |
 
 macOS, FreeBSD, ARM64, 32-bit Windows, Linux aarch64/riscv64 and Flatpak are **not** part of the
 release: `packaging/macos/` and `packaging/freebsd/` still hold hand-run packagers, and
@@ -133,21 +133,6 @@ installed fonts. Every package copies each embedded font's `OFL.txt` as `OFL-<fa
 
 ## Signing
 
-### Release assets (minisign)
-
-The `publish` job installs `minisign` with apt, writes `MINISIGN_KEY` to a file in the runner's temp
-directory and signs every file under the downloaded `windows/`, `linux/` and `arch/` folders with
-`MINISIGN_PASSPHRASE`, writing `<asset>.minisig` beside each. After every signature it verifies the
-result against `packaging/minisign.pub`, the public half committed to this repository, so a secret
-that does not match the key the updater trusts never publishes a useless signature.
-`SHA256SUMS.txt` itself is not signed, and because it is written before the signing step it lists no
-`.minisig` file.
-
-The release never fails for signing. When `MINISIGN_KEY` or `MINISIGN_PASSPHRASE` is absent, when
-apt cannot install minisign, when a signature fails, or when the secret key does not match
-`packaging/minisign.pub`, the step prints a `::warning::`, deletes any `.minisig` written so far and
-exits successfully: the release is published unsigned.
-
 ### Windows (Authenticode)
 
 `packaging/windows/sign.ps1` signs the two executables and the MSI with `signtool` (SHA-256 and an
@@ -171,8 +156,7 @@ non-draft, non-pre-release releases whose version is newer than the installed on
 
 A download is installed only with a published checksum: the feed's or GitHub's per-file digest,
 else the release's `SHA256SUMS.txt`; a release with neither is refused before anything is fetched.
-The `.minisig` sidecar is checked but advisory: a missing, invalid or unreachable signature is
-logged and never blocks the install. Copies owned by a package manager are updated through their
+Copies owned by a package manager are updated through their
 package manager.
 
 ## Icons
