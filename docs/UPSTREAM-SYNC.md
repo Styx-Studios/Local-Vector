@@ -29,7 +29,7 @@ in the Local suite's `craft-libs`, and a **conscious permanent fork** of the ups
 against `storytold/craft-libs/crates/update` (MSI context/migrate, launcher pins, `offers_update`,
 `desktop_register`, single app catalog). No sync diff fits it.
 
-`craft-platform` and `craft-i18n` (`libs/craft-libs/crates/platform`, `crates/i18n`) are ours too since 2026-12-04 and are **out of scope** for the same reason: their source is `Styx-Studios/local-libs`, they change only there and are replicated with `sync.ps1 -Crate <crate> -Mode push`; `scripts/check-mirror.sh` fails on an edited copy.
+`craft-platform`, `craft-i18n` and `craft-window` (`libs/craft-libs/crates/platform`, `crates/i18n`, `crates/window`) are ours too since 2026-12-04 and are **out of scope** for the same reason: their source is `Styx-Studios/local-libs`, they change only there and are replicated with `sync.ps1 -Crate <crate> -Mode push`; `scripts/check-mirror.sh` fails on an edited copy.
 
 Bugfix and feature go **straight into the single source** — repo `Styx-Studios/local-libs` (crate
 `crates/update`) — and from there are replicated to the apps by the sync script (`sync.ps1 -Mode
