@@ -1,11 +1,10 @@
 name: CI
 
-# Qualidade em todo push para main/master e todo PR: fmt, clippy, build --locked, testes e os
-# gates do app (brands, assets, layers, cursors). Autossuficiente: não chama workflow de outra
-# organização (o gate compartilhado do upstream foi substituído no rebrand).
+# Qualidade em todo push para main e todo PR: fmt, clippy, build --locked e testes.
+# Autossuficiente: não depende de workflows de outra organização.
 on:
   push:
-    branches: [main, master, "opencode/**", "claude/**"]
+    branches: [main, master, "claude/**"]
   pull_request:
   workflow_dispatch:
 
@@ -24,6 +23,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 140
     steps:
       # O antivírus em tempo real escaneia cada .rlib/.o que o rustc grava: no runner efêmero só custa tempo.
       - name: Defender sem varredura em tempo real (Windows)
@@ -52,12 +52,13 @@ jobs:
             sleep 20
           done
           [ "$ok" = 1 ]
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master (2026-11-15)
         with:
+          toolchain: nightly
           components: rustfmt
       # Só a main grava o cache; branches e PRs leem o da main (não enchem a cota de 10 GB com caches
       # de vida curta, que despejariam o cache bom).
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Formatação (nightly; só o nosso código — libs/ e assets/craft-fonts mantêm o estilo de origem)
@@ -69,8 +70,9 @@ jobs:
         run: |
           set -euo pipefail
           git ls-files -z '*.rs' | grep -zvE '^(libs|assets/craft-fonts)/' | xargs -0 rustfmt +nightly --edition 2024 --check
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master (2026-11-15)
         with:
+          toolchain: stable
           components: rustfmt, clippy
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
@@ -81,31 +83,33 @@ jobs:
           LOCALVECTOR_REQUIRE_WINRES: ${{ runner.os == 'Windows' && '1' || '' }}
         run: cargo test --locked
 
-  gates:
-    name: Gates do app (brands, assets, layers, cursors)
+  arch:
+    name: Arch Linux (makepkg)
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: archlinux:base-devel
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      # Só a main grava o cache; branches e PRs leem o da main (não enchem a cota de 10 GB com caches
-      # de vida curta, que despejariam o cache bom).
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: brands — nenhum nome de produto de outro fornecedor no texto visível
-        run: cargo run -q -p xtask -- brands
-      - name: assets — todo asset arquivado tem linha em ASSETS.md
-        run: cargo run -q -p xtask -- assets
-      - name: layers — fronteiras de crate (L0–L6)
-        run: cargo run -q -p xtask -- layers
-      - name: cursors — todo Cursor tem entrada em cursors.toml (só avisa)
-        run: cargo run -q -p xtask -- cursors
+      - name: Dependências
+        run: |
+          pacman -Syu --noconfirm rust clang lld
+      - name: Build --locked
+        run: cargo build --locked
+      - name: PKGBUILD válido (makepkg --printsrcinfo)
+        run: |
+          useradd -m builder
+          chown -R builder:builder packaging/arch
+          cd packaging/arch
+          sudo -u builder makepkg --printsrcinfo > /dev/null
+          echo "PKGBUILD parseia e gera .SRCINFO"
 
   git-sources:
     name: Sem dependências git remotas
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -133,20 +137,47 @@ jobs:
   deny:
     name: cargo-deny (licenças, bans, fontes, advisories)
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check bans licenses sources advisories
 
   mirror:
     name: Espelhos do local-libs
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Crates espelhadas iguais a uma versão da fonte (erro se editadas, aviso se antigas)
         run: bash scripts/check-mirror.sh
+
+  gates:
+    name: Gates do app (brands, assets, layers, cursors)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master (2026-11-15)
+        with:
+          toolchain: stable
+      # Só a main grava o cache; branches e PRs leem o da main (não enchem a cota de 10 GB com caches
+      # de vida curta, que despejariam o cache bom).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: brands — nenhum nome de produto de outro fornecedor no texto visível
+        run: cargo run -q -p xtask -- brands
+      - name: assets — todo asset arquivado tem linha em ASSETS.md
+        run: cargo run -q -p xtask -- assets
+      - name: layers — fronteiras de crate (L0–L6)
+        run: cargo run -q -p xtask -- layers
+      - name: cursors — todo Cursor tem entrada em cursors.toml (só avisa)
+        run: cargo run -q -p xtask -- cursors
