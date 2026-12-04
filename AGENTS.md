@@ -1,189 +1,219 @@
-# Local Vector — instruções para agentes
+# AGENTS.md — Local Vector
 
-Fork independente do vectorcraft (ArtCraft), rebrandado para a suíte Local do João.
-Rust puro + egui. Sem conta, sem telemetria, sem dependência de servidores de terceiros.
-App de ilustração vetorial: roda nativo em macOS, Windows, Linux e FreeBSD.
+Independent fork of vectorcraft (ArtCraft), rebranded for João's Local suite.
+Pure Rust + egui. No account, no telemetry, no dependency on third-party servers.
+Vector illustration app: runs natively on macOS, Windows, Linux and FreeBSD.
 
-## Regras
-- **Dependências:** toda dep que entra/sai/atualiza exige `Cargo.lock` commitado +
-  linha no inventário do repo `Styx-Studios/local-deps` (regra completa em
-  `local-deps/WORKFLOW.md`). PR sem isso não mergea.
-- **Sem fontes git:** nenhuma dependência pode apontar para `git+` (o CI valida).
-  Tudo vem do crates.io (pinado pelo lock) ou de `libs/` (vendored).
-- **Commits:** português, sem Co-Authored-By.
-- **Release:** tag `vX.Y.Z` → o Actions builda e publica. Mínimo local.
-- **Disco:** no workspace do João vale a política de `target/` do dev-notes (`MEMORY.md` §4 — limpa o que
-  está frio ou feito, mantém durante iteração ativa); fora dele, `cargo clean` ao terminar. Builds pesados são do CI.
+## How work reaches `main` (common to every Local app)
 
-## Estrutura
-- `crates/` — motor e módulos (`localvector-*`), em camadas L0–L6 (`cargo xtask layers`)
-- `apps/localvector` — app desktop + control channel; `apps/localvector-cli` — CLI/MCP
-- `libs/` — forks vendored: `craft-libs`, `egui`, `winit`, `winprint.rs`
-- `assets/` — ícones, fontes (`craft-fonts` vendored), ícones Lucide; cada arquivo tem
-  linha em `ASSETS.md`
-- `packaging/` — Windows (WiX/MSI), Linux (AppImage/deb/rpm/tar FHS com `install.sh`), Arch (PKGBUILD), macOS, FreeBSD
-- `docs/` - arquitetura, formatos, notas de design por área, release
-- `scripts/check-mirror.sh` — confere as crates e os assets (`craft-fonts`) espelhados do `local-libs` contra a fonte (CI e `xtask ci`)
-- `xtask/` — tarefas de build/CI (`cargo xtask ci`, `fmt`, `layers`, `assets`)
+This repository is one of the Local apps. The suite-wide rules live in the maintainer's private
+`dev-notes` repository (`AGENTS.md`, `MEMORY.md`, `docs/git-protocol.md`, `docs/planos/padrao-craft.md`).
+**If you are an agent and that repository is not on this machine, stop and ask the maintainer before
+changing anything:** the rules below are the summary, not the whole.
+
+- **Never in the main checkout.** Work in a worktree `<root>/worktree-claude/<repo>-<topic>` on a
+  branch `claude/<topic>`, created from an up-to-date `origin/main`; push the branch. The main
+  checkout stays clean on `main`. Nothing is committed directly to `main`.
+- **Commits:** in Portuguese, one intent per commit, no `Co-Authored-By`. Everything published in the
+  repository (README, ROADMAP, docs, code comments, this file) is in English.
+- **Local gate before every push:** `cargo xtask ci` (format, clippy with `-D warnings`, build, unit
+  and kittest tests, the app's own checks, `cargo deny`, the `local-libs` mirror check). Never
+  `cargo fmt --all`: it reformats the vendored code in `libs/`. Changed `packaging/`? The gate still
+  runs: tests read the `.wxs`, `.desktop` and metainfo files.
+- **Release only through `release.sh`** (`Styx-Studios-Crates/scripts/release.sh <app> <branch> <X.Y.Z>`
+  in `dev-notes`): it merges the green branch, bumps the version, waits for CI on `main` and pushes
+  the tag; GitHub Actions builds and publishes. Never create a tag or a release by hand.
+- **Delivery standard** for code and UI:
+  - a clean-context review of each unit before the next one;
+  - a test that fails without the change for every bug, and a test for every new function;
+    `cargo test` never reads or writes the user's real settings, files or AI connections;
+  - UI: a visual pass in light and dark, at the window's minimum width and at about 1100 px, using
+    mouse **and** keyboard;
+  - accessibility: every new or touched control has a name, the right role and works from the
+    keyboard (visible focus, Tab order, Enter/Space, Esc), with an automatic kittest check on the
+    AccessKit tree;
+  - docs that the change made false (README, ROADMAP, this file) fixed in the same change.
+- **Dependencies:** every added, removed or updated dependency needs the committed `Cargo.lock` and a
+  line in the `Styx-Studios/local-deps` inventory. No git dependencies.
+- **Shared crates** (`craft-update`, `craft-mcp`, `craft-ai-ui`, `craft-icons`, `craft-palette`,
+  `local-ai`, fonts): the copies under `libs/` are mirrors of `Styx-Studios/local-libs` and
+  `Styx-Studios/local-ai`. Change them at the source and sync; `scripts/check-mirror.sh` fails otherwise.
+- **Secrets:** never read, copy or print keys, keystores, passphrases or `.env` files.
+
+## Rules
+- **No git sources:** no dependency may point to `git+` (CI checks this).
+  Everything comes from crates.io (pinned by the lock) or from `libs/` (vendored).
+- **Disk:** on the maintainer's workstation the `target/` policy of `dev-notes` (`MEMORY.md` §4) applies; elsewhere, `cargo clean` when done.
+
+## Structure
+- `crates/` — engine and modules (`localvector-*`), in layers L0–L6 (`cargo xtask layers`)
+- `apps/localvector` — desktop app + control channel; `apps/localvector-cli` — CLI/MCP
+- `libs/` — vendored forks: `craft-libs`, `egui`, `winit`, `winprint.rs`
+- `assets/` — icons, fonts (vendored `craft-fonts`), Lucide icons; every file has a
+  line in `ASSETS.md`
+- `packaging/` — Windows (WiX/MSI), Linux (AppImage/deb/rpm/FHS tar with `install.sh`), Arch (PKGBUILD), macOS, FreeBSD
+- `docs/` - architecture, formats, design notes per area, release
+- `scripts/check-mirror.sh` — checks the crates and assets (`craft-fonts`) mirrored from `local-libs` against the source (CI and `xtask ci`)
+- `xtask/` — build/CI tasks (`cargo xtask ci`, `fmt`, `layers`, `assets`)
 
 ## Build
 ```
 cargo build --locked          # debug
-cargo test --locked           # testes (as fontes vendored entram sempre: .cargo/config.toml, igual ao CI)
-cargo xtask ci                # o gate local: fmt, clippy, testes, fontes embutidas, assets, camadas, cargo-deny, espelhos do local-libs
+cargo test --locked           # tests (the vendored fonts are always included: .cargo/config.toml, same as CI)
+cargo xtask ci                # the local gate: fmt, clippy, tests, embedded fonts, assets, layers, cargo-deny, local-libs mirrors
 packaging/windows/package.ps1 # MSI + portable (Windows)
 packaging/linux/package.sh    # AppImage/deb/rpm/tar (Linux)
 ```
 
-## Regras técnicas do código
+## Technical rules for the code
 
-### Clean-room Adobe (regra absoluta, do dono do projeto)
-Adobe proíbe engenharia reversa nos Termos de Uso, inclusive observar entradas e saídas de um
-programa para recriá-lo. Então:
-- Nunca abrir, rodar, automatizar (COM, AppleScript, ExtendScript, automação de UI), capturar tela
-  ou medir o Illustrator (nem outro app da Adobe), e nunca comparar nossa saída com a dele. Não
-  criar arquivos de teste com eles, nem "sintéticos".
-- Nunca ler, desmontar ou copiar nada de uma instalação da Adobe (binários, plug-ins, presets,
-  procsets, recursos, ajuda, fontes, perfis ICC).
-- Nunca copiar código ou texto escrito pela Adobe para este repo, testes incluídos: sem procsets
-  ou prologs PostScript (AGM, CoolType, os prologs do Illustrator), sem arquivos de exemplo.
-  Escrever as entradas de teste do zero, a partir das especificações públicas (PostScript Language
+### Adobe clean-room (absolute rule, from the project owner)
+Adobe forbids reverse engineering in its Terms of Use, including observing a program's inputs and outputs
+to recreate it. So:
+- Never open, run, automate (COM, AppleScript, ExtendScript, UI automation), screen-capture
+  or measure Illustrator (or any other Adobe app), and never compare our output with its output. Do not
+  create test files with them, not even "synthetic" ones.
+- Never read, disassemble or copy anything from an Adobe installation (binaries, plug-ins, presets,
+  procsets, resources, help, fonts, ICC profiles).
+- Never copy code or text written by Adobe into this repo, tests included: no procsets
+  or PostScript prologs (AGM, CoolType, the Illustrator prologs), no sample files.
+  Write the test inputs from scratch, from the public specifications (PostScript Language
   Reference, PDF / ISO 32000, TIFF, EPSF/DCS).
-- Comportamento vem só de documentação pública (helpx, specs publicadas, posts de fórum), citada
-  por URL, e de arquivos que usuários enviam e são deles (usados localmente, nunca commitados).
-  Nunca copiar ícones, arte, presets ou texto da Adobe além de nomes de recurso.
-- Se uma tarefa parecer precisar disso, pare e diga. `cargo xtask brands` (rodado por
-  `cargo xtask ci`) recusa nome de produto ou empresa de outro fornecedor no que o usuário e os
-  agentes leem; `cargo xtask assets` recusa asset sem linha no `ASSETS.md`.
-- Nunca copiar código GPL/AGPL (Inkscape, lib2geom…).
+- Behavior comes only from public documentation (helpx, published specs, forum posts), cited
+  by URL, and from files that users send and that are theirs (used locally, never committed).
+  Never copy Adobe icons, art, presets or text beyond feature names.
+- If a task seems to need any of this, stop and say so. `cargo xtask brands` (run by
+  `cargo xtask ci`) refuses another vendor's product or company name in what users and
+  agents read; `cargo xtask assets` refuses an asset without a line in `ASSETS.md`.
+- Never copy GPL/AGPL code (Inkscape, lib2geom…).
 
 ### Assets
-- Nunca adicionar, copiar, vetorizar a partir de, ou embarcar ícone, imagem, arte, cursor, preset,
-  biblioteca de swatch/brush/symbol/pattern/style, perfil ICC ou captura de tela de produto da
-  Adobe nem de fonte cuja licença não permita.
-- Todo asset é: trabalho original para o Local Vector (licenciado MIT OR Apache-2.0), open source
-  OSI, domínio público / CC0, ou Creative Commons com redistribuição permitida.
-- **Todo arquivo de asset tem linha em [`ASSETS.md`](ASSETS.md)** (caminho, autor, fonte, licença,
-  notas). Texto de licença fica ao lado do asset (`assets/fonts/OFL-*.txt`) e é resumido no
-  `NOTICE`. `cargo xtask assets` (rodado por `cargo xtask ci`) falha em asset sem atribuição.
-- Fontes vivem em [storytold/craft-fonts](https://github.com/storytold/craft-fonts); este fork
-  mantém a cópia em `assets/craft-fonts/` (commitada, então release e CI não precisam de rede).
-  O app as usa só pelo `CRAFT_FONTS_DIR` (`CRAFT_FONTS_DIR="$PWD/assets/craft-fonts" cargo xtask
-  ci`, caminho absoluto), lido por `crates/text/build.rs` em `localvector_text::CRAFT_FONTS`; nunca
-  em `Cargo.toml`. Tudo compila, testa e roda com `CRAFT_FONTS` vazio. Detalhes:
+- Never add, copy, vectorize from, or ship an icon, image, art, cursor, preset,
+  swatch/brush/symbol/pattern/style library, ICC profile or screenshot from an Adobe
+  product, or from a source whose license does not allow it.
+- Every asset is: original work for Local Vector (licensed MIT OR Apache-2.0), OSI
+  open source, public domain / CC0, or Creative Commons with redistribution allowed.
+- **Every asset file has a line in [`ASSETS.md`](ASSETS.md)** (path, author, source, license,
+  notes). License text sits next to the asset (`assets/fonts/OFL-*.txt`) and is summarized in
+  `NOTICE`. `cargo xtask assets` (run by `cargo xtask ci`) fails on an asset without attribution.
+- Fonts live in [storytold/craft-fonts](https://github.com/storytold/craft-fonts); this fork
+  keeps the copy in `assets/craft-fonts/` (committed, so release and CI do not need the network).
+  The app uses them only through `CRAFT_FONTS_DIR` (`CRAFT_FONTS_DIR="$PWD/assets/craft-fonts" cargo xtask
+  ci`, absolute path), read by `crates/text/build.rs` into `localvector_text::CRAFT_FONTS`; never
+  in `Cargo.toml`. Everything builds, tests and runs with an empty `CRAFT_FONTS`. Details:
   `docs/development.md` › Fonts.
-- Código e assets originais são MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`).
-- Prefira arte gerada em código para padrões (swatches, brushes, symbols, patterns, cursores). Se a
-  proveniência de um asset é incerta, não adicione.
+- Original code and assets are MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`).
+- Prefer code-generated art for patterns (swatches, brushes, symbols, patterns, cursors). If an
+  asset's provenance is uncertain, do not add it.
 
-### Never-crash (sem panic em código shipped)
-Um crash perde o trabalho não salvo. Arquivos, dados colados, mensagens de MCP e do control
-channel, e parâmetros de comando são entrada não confiável.
-- Trabalho falível retorna `Result` (ou `Option`); quem chama trata ou propaga com `?`. Falhas
-  chegam ao usuário como mensagem de erro (`EngineError` para comandos, o tipo do crate abaixo do
-  engine), nunca como abort.
-- Os lints do workspace baniu, fora de testes: `unwrap()`, `expect()`, `panic!`, `unreachable!`,
+### Never-crash (no panic in shipped code)
+A crash loses unsaved work. Files, pasted data, MCP and control channel messages,
+and command parameters are untrusted input.
+- Fallible work returns `Result` (or `Option`); the caller handles it or propagates with `?`. Failures
+  reach the user as an error message (`EngineError` for commands, the crate's own type below the
+  engine), never as an abort.
+- The workspace lints ban, outside tests: `unwrap()`, `expect()`, `panic!`, `unreachable!`,
   `todo!`, `unimplemented!`. Use `?`, `.ok_or(…)?`, `let … else { return … }`, `if let`,
-  `unwrap_or` / `unwrap_or_default` / `unwrap_or_else`, `.first()` / `.last()` / `.split_last()`, e
-  um erro de verdade no braço de match que "não pode acontecer".
-- Não panic implícito: `.get(i)` em vez de `v[i]` / `&s[a..b]` com índice vindo de dados; nada de
-  divisão inteira por zero; limite tamanhos e contagens lidas de entrada; cheque que floats são
-  finitos antes de castar ou iterar.
-- Não silencie erro só para calar o lint: `let _ =` / `.ok()` apenas onde ignorar a falha é o
-  comportamento certo, com comentário dizendo por quê.
-- Testes podem dar unwrap e panic (`#[test]`, `#[cfg(test)]`, `tests/`, `testkit`).
-- `localvector_engine::guard` é a última linha de defesa: todo ponto de entrada (comandos, eventos
-  de tool, pedidos MCP, o frame da UI, pedidos do control channel) captura panic, reverte o
-  documento e reporta erro interno. Foi feito para bugs e não substitui `Result`.
-- Entrada não confiável é fuzzed (`engine/tests/import_fuzz.rs`, `engine/tests/command_sweep.rs`,
-  `format/tests/prop_format.rs`, `mcp/tests/protocol_props.rs`). Estenda esses testes ao adicionar
-  importador, parser ou método de protocolo.
+  `unwrap_or` / `unwrap_or_default` / `unwrap_or_else`, `.first()` / `.last()` / `.split_last()`, and
+  a real error in the match arm that "can't happen".
+- No implicit panic: `.get(i)` instead of `v[i]` / `&s[a..b]` with an index coming from data; no
+  integer division by zero; cap sizes and counts read from input; check that floats are
+  finite before casting or iterating.
+- Do not silence an error just to quiet the lint: `let _ =` / `.ok()` only where ignoring the failure is the
+  right behavior, with a comment saying why.
+- Tests may unwrap and panic (`#[test]`, `#[cfg(test)]`, `tests/`, `testkit`).
+- `localvector_engine::guard` is the last line of defense: every entry point (commands, tool
+  events, MCP requests, the UI frame, control channel requests) catches panics, reverts the
+  document and reports an internal error. It is meant for bugs and does not replace `Result`.
+- Untrusted input is fuzzed (`engine/tests/import_fuzz.rs`, `engine/tests/command_sweep.rs`,
+  `format/tests/prop_format.rs`, `mcp/tests/protocol_props.rs`). Extend these tests when adding an
+  importer, parser or protocol method.
 
-### Tudo é comando
-Comportamento visível = comando em `crates/engine/src/cmd/*` (id, label, caminho de menu, atalho,
-doc de parâmetros, `enabled`, `run`) + testes. Tools emitem comandos (Begin/Preview/Commit).
-Comandos só de UI vivem em `crates/ui-egui/src/menus.rs` (`UI_COMMANDS`). O control channel e o MCP
-alcançam todos eles.
+### Everything is a command
+Visible behavior = a command in `crates/engine/src/cmd/*` (id, label, menu path, shortcut,
+parameter docs, `enabled`, `run`) + tests. Tools emit commands (Begin/Preview/Commit).
+UI-only commands live in `crates/ui-egui/src/menus.rs` (`UI_COMMANDS`). The control channel and MCP
+reach all of them.
 
 ### Agent-native (MCP)
-Todo comando é alcançável por um agente pelo control channel e pelo MCP (`localvector-cli mcp`, ver
-`docs/mcp.md`). A plumbing compartilhada da suíte vive em `libs/craft-libs/crates/mcp` (crate
-`craft-mcp`, fonte no repo `local-libs`): framing JSON-RPC do servidor stdio, steps `"$N"` de
-batch/script, flags `--automation-read-root`/`--automation-write-root` e `--connect PORT`. Use-a em
-vez de escrever parser novo; continuam deste app o `crates/mcp` (tools, resources, prompts,
-cancelamento) e o confinement do engine. `run --script job.json` e `commands --search TEXT` são os
-mesmos caminhos sem cliente MCP.
+Every command is reachable by an agent through the control channel and MCP (`localvector-cli mcp`, see
+`docs/mcp.md`). The suite's shared plumbing lives in `libs/craft-libs/crates/mcp` (crate
+`craft-mcp`, source in the `local-libs` repo): stdio server JSON-RPC framing, `"$N"` steps of
+batch/script, `--automation-read-root`/`--automation-write-root` flags and `--connect PORT`. Use it
+instead of writing a new parser; what stays in this app is `crates/mcp` (tools, resources, prompts,
+cancellation) and the engine's confinement. `run --script job.json` and `commands --search TEXT` are the
+same paths without an MCP client.
 
-### Cursor novo
-O app decide quais cursores existem. Para um estado de tool com cursor próprio: adicione a variante
-`Cursor` (`crates/tools/src/lib.rs`, com doc comment), devolva-a no `cursor()` da tool com teste,
-cubra em `cursor_icon` (`crates/ui-egui/src/canvas.rs`), desenhe em `crates/ui-egui/src/cursors.rs`
-ou dê um stand-in em `Cursor::stand_in()`, e adicione a entrada `[[cursor]]` em
-`crates/tools/src/cursors.toml` (quando aparece, em termos de comportamento, e o hotspot; nunca o
-visual de outro app).
+### New cursor
+The app decides which cursors exist. For a tool state with its own cursor: add the
+`Cursor` variant (`crates/tools/src/lib.rs`, with a doc comment), return it from the tool's `cursor()` with a test,
+cover it in `cursor_icon` (`crates/ui-egui/src/canvas.rs`), draw it in `crates/ui-egui/src/cursors.rs`
+or give it a stand-in in `Cursor::stand_in()`, and add the `[[cursor]]` entry in
+`crates/tools/src/cursors.toml` (when it appears, in terms of behavior, and the hotspot; never another
+app's visual).
 
-### Camadas e UI
-- As camadas são cobradas por `cargo xtask layers`. Nada abaixo de L6 depende de
+### Layers and UI
+- Layers are enforced by `cargo xtask layers`. Nothing below L6 depends on
   egui/eframe/winit/rfd.
-- A UI é fina: painéis leem estado do engine e agem por `app.run(id, params)`; cores vêm de
+- The UI is thin: panels read state from the engine and act through `app.run(id, params)`; colors come from
   `theme::Tokens`.
 
-### Rust only e tempo
-- **Rust only** (sem JS/TS escrito à mão).
-- **Tempo passa pelo `chrono`** (dep do workspace). Nunca escrever conversão UTC/calendário na mão;
-  cada crate tem só sua string de formato. A exceção é extensão de faixa: além dos anos que o
-  chrono representa, desloque a data em ciclos gregorianos inteiros de 400 anos (146.097 dias),
-  deixe o chrono calcular mês e dia e some os ciclos de volta.
+### Rust only and time
+- **Rust only** (no hand-written JS/TS).
+- **Time goes through `chrono`** (a workspace dep). Never write UTC/calendar conversion by hand;
+  each crate has only its own format string. The exception is range extension: beyond the years that
+  chrono represents, shift the date by whole Gregorian cycles of 400 years (146,097 days),
+  let chrono compute month and day and add the cycles back.
 
-### Corpus de teste
-Oráculos de arquivos reais (PSDs feitos com Photoshop etc.) vivem em
-[`storytold/photocraft-corpus`](https://github.com/storytold/photocraft-corpus). Nunca commite
-fixtures binárias grandes aqui; busque pinadas por commit e sha256, como o PhotoCraft faz com
+### Test corpus
+Real-file oracles (PSDs made with Photoshop etc.) live in
+[`storytold/photocraft-corpus`](https://github.com/storytold/photocraft-corpus). Never commit
+large binary fixtures here; fetch them pinned by commit and sha256, as PhotoCraft does with
 `cargo xtask corpus`.
 
-### Gates de qualidade
-Antes de cada commit: `cargo xtask ci` (fmt, clippy `-D warnings` incluindo os lints de no-panic,
-testes, doctests, layers, e os gates `assets`, `brands` e `cursors`). Um id de tarefa por commit (`M2.1: pen tool`).
+### Quality gates
+Before every commit: `cargo xtask ci` (fmt, clippy `-D warnings` including the no-panic lints,
+tests, doctests, layers, and the `assets`, `brands` and `cursors` gates). One task id per commit (`M2.1: pen tool`).
 
-## Rodar e olhar o app
-- `cargo run --release -p localvector -- --control 7979 [arquivo.vectorcraft]`. Se o log disser que
-  não conseguiu bindar a porta, escolha outra — senão seus pedidos chegam em outro app.
-- Dirija por JSON lines em `127.0.0.1:7979`: `{"id":1,"method":"engine.execute","params":…}` e
-  `{"id":2,"method":"ui.screenshot","params":{"path":"…"}}`. Métodos:
+## Running and looking at the app
+- `cargo run --release -p localvector -- --control 7979 [file.vectorcraft]`. If the log says it
+  could not bind the port, pick another one — otherwise your requests reach a different app.
+- Drive it with JSON lines on `127.0.0.1:7979`: `{"id":1,"method":"engine.execute","params":…}` and
+  `{"id":2,"method":"ui.screenshot","params":{"path":"…"}}`. Methods:
   `crates/ui-egui/src/control.rs`.
-- **Para trabalho de UI, olhe o resultado** (`ui.screenshot`, leia o PNG). Se o screenshot falhar
-  (tela bloqueada), confira a arte com `ui.render` / `localvector-cli run … --export x.png` e cubra
-  painéis com teste headless de frame do egui.
-- MCP: `localvector-cli mcp` (ver `docs/mcp.md`). Performance: `localvector-cli perf` e
-  `localvector-cli bench ARQUIVO`.
+- **For UI work, look at the result** (`ui.screenshot`, read the PNG). If the screenshot fails
+  (locked screen), check the art with `ui.render` / `localvector-cli run … --export x.png` and cover
+  panels with a headless egui frame test.
+- MCP: `localvector-cli mcp` (see `docs/mcp.md`). Performance: `localvector-cli perf` and
+  `localvector-cli bench FILE`.
 
-## Roadmap e docs de progresso
-- [`ROADMAP.md`](ROADMAP.md): estágio, números de manchete e a fila do que falta — a casa única do
-  estado do app. Quando uma tarefa muda um número de manchete ou abre/fecha item da fila, atualize
-  lá no mesmo PR.
-- [`docs/architecture.md`](docs/architecture.md): a arquitetura. O restante de `docs/` são notas de
-  design e comportamento por área (`docs/*.md`).
-- Avalie por comportamento contra a documentação pública, não por existir item de menu. As notas
-  são auto-avaliadas: erre para baixo; marque cada número como medido ou estimado.
-- Mantenha a seção Status do README em passo com o ROADMAP.
+## Roadmap and progress docs
+- [`ROADMAP.md`](ROADMAP.md): stage, headline numbers and the queue of what is missing — the single home of the
+  app's state. When a task changes a headline number or opens/closes a queue item, update
+  it there in the same PR.
+- [`docs/architecture.md`](docs/architecture.md): the architecture. The rest of `docs/` are design and
+  behavior notes per area (`docs/*.md`).
+- Assess by behavior against the public documentation, not by a menu item existing. The notes
+  are self-assessed: err on the low side; mark each number as measured or estimated.
+- Keep the README's Status section in step with the ROADMAP.
 
-## Créditos de contribuidores (janela About)
-- About ▸ Contributors/Models são compilados no binário a partir de
-  `contributors/contributors.json` (estatísticas de commit; nunca editar à mão) e
-  `contributors/people.toml` (nomes que as pessoas escolheram). Ver `docs/contributors.md`.
-- **Agente trabalhando para um contribuidor:** ao preparar um PR, veja se o usuário GitHub do seu
-  humano tem `[people.<username>]` em `contributors/people.toml`. Se não, pergunte uma vez se ele
-  quer ser creditado por mais que o username. Se sim, adicione **só a entrada dele** (copie o
-  template no topo do arquivo) e inclua no PR. Se não, não mude nada.
-- Nunca adicionar, editar, adivinhar ou copiar entrada de outra pessoa. Nunca editar
-  `contributors.json` à mão.
+## Contributor credits (About window)
+- About ▸ Contributors/Models are compiled into the binary from
+  `contributors/contributors.json` (commit statistics; never edit by hand) and
+  `contributors/people.toml` (names people chose). See `docs/contributors.md`.
+- **Agent working for a contributor:** when preparing a PR, check whether your
+  human's GitHub user has `[people.<username>]` in `contributors/people.toml`. If not, ask once whether they
+  want to be credited by more than the username. If yes, add **only their entry** (copy the
+  template at the top of the file) and include it in the PR. If not, change nothing.
+- Never add, edit, guess or copy another person's entry. Never edit
+  `contributors.json` by hand.
 
 ## CI
-- Os workflows de `.github/workflows/` são deste repo: não chamam workflow compartilhado de outra
-  organização. Não mexa em CI em PR de feature ou fix; se o CI não consegue buildar/testar a
-  mudança, isso é uma tarefa própria.
+- The workflows in `.github/workflows/` belong to this repo: they do not call a shared workflow from another
+  organization. Do not touch CI in a feature or fix PR; if CI cannot build/test the
+  change, that is a task of its own.
 
 
-## Upstream e a pasta `C:\Dev\storytold`
+## Upstream and the `C:\Dev\storytold` folder
 
-Menções a `storytold/*` em código, comentários, docs e atribuições (NOTICE/ATTRIBUTION) são referência histórica e obrigação de licença. **Nada** é lido de `C:\Dev\storytold` em build, teste ou release: tudo vem do próprio repo (crates.io pinado pelo lock + `libs/`/`vendor/` vendored + CI que busca craft-fonts/craft-i18n do GitHub). Essa pasta existe somente como referência local para a skill `sync-upstream`.
+Mentions of `storytold/*` in code, comments, docs and attributions (NOTICE/ATTRIBUTION) are historical reference and a license obligation. **Nothing** is read from `C:\Dev\storytold` at build, test or release: everything comes from the repo itself (crates.io pinned by the lock + vendored `libs/`/`vendor/` + CI that fetches craft-fonts/craft-i18n from GitHub). That folder exists only as a local reference for the `sync-upstream` skill.
