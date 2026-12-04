@@ -15,6 +15,7 @@ mod pngsuite;
 mod sha256;
 mod stats;
 mod version;
+mod wix_check;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -23,6 +24,8 @@ const USAGE: &str = "\
 usage: cargo xtask <command>
 
 commands:
+  wix             the Windows installer sources still build with WiX (local-libs wix-check;
+                  Windows only; also first in `ci`)
   fmt             fmt --check for the workspace's own packages (never the vendored trees in libs/)
   assets          check that every icon/image/font/asset is attributed in ASSETS.md
   brands          check that user-visible text (labels, params docs, MCP, docs, packaging) names no other vendor's products
@@ -54,7 +57,8 @@ fn main() -> ExitCode {
         Some("fmt") => cmd_fmt(),
         Some("pdf-deps") => pdf_deps::run(&root()),
         Some("test") => cmd_test().and_then(|()| cmd_doctests()),
-        Some("ci") => cmd_ci(),
+        Some("ci") => wix_check::run().and_then(|()| cmd_ci()),
+        Some("wix") => wix_check::run(),
         Some("corpus") if rest.contains(&"--affinity") => affinity_corpus::fetch(),
         Some("corpus") => cmd_corpus(rest.contains(&"--download")),
         Some("bundle") => bundle::run(&root()),
