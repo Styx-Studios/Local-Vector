@@ -1,0 +1,131 @@
+# Differences from the local-app-template workflows (ci.yml, release.yml) that this app keeps on purpose.
+# Checked by check-workflows.py (dev-notes, Styx-Studios-Crates/scripts): any other difference is an error.
+# Change a workflow -> run `check-workflows.py --write <app>` and give every new block its reason.
+# "subst" lines rename the template's placeholders; each "@@ file | reason" block is one diff hunk
+# ("-" template, "+" this app, " " context).
+
+subst com.localapp.app => ai.storyteller.localvector
+subst localapp => localvector
+subst LOCALAPP => LOCALVECTOR
+subst Local App => Local Vector
+
+@@ ci.yml | Check runs up to ~95 min on Windows (tests); see the P5 measurement
+     runs-on: ${{ matrix.os }}
+-    timeout-minutes: 60
++    timeout-minutes: 140
+     steps:
+
+@@ ci.yml | this app's Linux deps (GTK for rfd's dialogs)
+             sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev \
+-              libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev libgl1-mesa-dev libdbus-1-dev \
+-              mesa-vulkan-drivers pkg-config fonts-dejavu-core && ok=1 && break
++              libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev \
++              libgtk-3-dev pkg-config libgl1-mesa-dev mesa-vulkan-drivers fonts-dejavu-core && ok=1 && break
+             echo "apt: attempt $try failed - retrying in 20s (runner mirror blip)"
+
+@@ ci.yml | rustfmt runs on nightly (the upstream rustfmt.toml uses nightly options); stable is installed next for clippy
+         with:
+-          toolchain: stable
+-          components: rustfmt, clippy
++          toolchain: nightly
++          components: rustfmt
+       # Only main saves the cache; branches and PRs read main's (they do not fill the 10 GB quota with
+
+@@ ci.yml | upstream-derived gates: nightly rustfmt per file (libs/, assets/craft-fonts keep upstream style), clippy over default members, tests run on Windows too; the repo gates run in the gates job
+           save-if: ${{ github.ref == 'refs/heads/main' }}
+-      - name: Formatting (workspace members only - libs/ and assets/craft-fonts keep their upstream style)
++      - name: Formatação (nightly; só o nosso código — libs/ e assets/craft-fonts mantêm o estilo de origem)
+         shell: bash
+-        run: cargo xtask fmt
++        # `cargo fmt --all` também formata as dependências de path (libs/winprint.rs, libs/craft-libs),
++        # que são forks vendorizados e não são nossos: o gate é por arquivo, com as árvores vendored
++        # fora. A lista passa por `xargs` porque os ~1.900 `.rs` do app estouram o limite de linha de
++        # comando do runner Windows (a lição do local-paint: gate e validação local no mesmo escopo).
++        run: |
++          set -euo pipefail
++          git ls-files -z '*.rs' | grep -zvE '^(libs|assets/craft-fonts)/' | xargs -0 rustfmt +nightly --edition 2024 --check
++      - uses: dtolnay/rust-toolchain@<ref>
++        with:
++          toolchain: stable
++          components: rustfmt, clippy
+       - name: Clippy
+-        run: cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings
++        run: cargo clippy --locked --all-targets -- -D warnings
+       - name: Build --locked
+         run: cargo build --locked
+-      - name: Repository gates (assets, layers)
+-        run: |
+-          cargo xtask assets
+-          cargo xtask layers
+-      - name: Tests (Linux)
+-        if: runner.os == 'Linux'
++      - name: Testes
++        env:
++          LOCALVECTOR_REQUIRE_WINRES: ${{ runner.os == 'Windows' && '1' || '' }}
+         run: cargo test --locked
+-      # The window does not open on the runner (no GPU); the target builds, and the icon/VERSIONINFO is required
+-      # in the release, so it is required here too.
+-      - name: Tests build (Windows)
+-        if: runner.os == 'Windows'
+-        env:
+-          LOCALVECTOR_REQUIRE_WINRES: 1
+-        run: cargo test --locked --no-run
+ 
+
+@@ ci.yml | the app's own gates (brands, assets, layers, cursors) in a job of their own
+         run: bash scripts/check-mirror.sh
++
++  gates:
++    name: Gates do app (brands, assets, layers, cursors)
++    runs-on: ubuntu-24.04
++    timeout-minutes: 15
++    steps:
++      - uses: actions/checkout@<ref>
++        with:
++          persist-credentials: false
++      - uses: dtolnay/rust-toolchain@<ref>
++        with:
++          toolchain: stable
++      # Only main saves the cache; branches and PRs read main's (they do not fill the 10 GB quota with
++      # short-lived caches that would evict the good one).
++      - uses: Swatinem/rust-cache@<ref>
++        with:
++          save-if: ${{ github.ref == 'refs/heads/main' }}
++      - name: brands — nenhum nome de produto de outro fornecedor no texto visível
++        run: cargo run -q -p xtask -- brands
++      - name: assets — todo asset arquivado tem linha em ASSETS.md
++        run: cargo run -q -p xtask -- assets
++      - name: layers — fronteiras de crate (L0–L6)
++        run: cargo run -q -p xtask -- layers
++      - name: cursors — todo Cursor tem entrada em cursors.toml (só avisa)
++        run: cargo run -q -p xtask -- cursors
+
+@@ release.yml | a release must carry the vendored fonts (CRAFT_FONTS_REQUIRED)
+       - name: Vendored fonts
+-        run: 'echo "CRAFT_FONTS_DIR=$env:GITHUB_WORKSPACE\assets\craft-fonts" >> $env:GITHUB_ENV'
++        run: |
++          echo "CRAFT_FONTS_DIR=$env:GITHUB_WORKSPACE\assets\craft-fonts" >> $env:GITHUB_ENV
++          echo "CRAFT_FONTS_REQUIRED=1" >> $env:GITHUB_ENV
+       - name: WiX Toolset
+
+@@ release.yml | a release must carry the vendored fonts (CRAFT_FONTS_REQUIRED)
+       - name: Vendored fonts
+-        run: echo "CRAFT_FONTS_DIR=$GITHUB_WORKSPACE/assets/craft-fonts" >> "$GITHUB_ENV"
++        run: |
++          echo "CRAFT_FONTS_DIR=$GITHUB_WORKSPACE/assets/craft-fonts" >> "$GITHUB_ENV"
++          echo "CRAFT_FONTS_REQUIRED=1" >> "$GITHUB_ENV"
+       - name: Packaging dependencies
+
+@@ release.yml | Linux packaging deps of this app (Wayland, xcursor)
+           for try in 1 2 3 4 5; do
+-            sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libxcb1-dev libxrandr-dev libxi-dev libxcursor-dev \
+-              libxkbcommon-dev ninja-build && ok=1 && break
++            sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libxcb1-dev libwayland-dev libxrandr-dev libxi-dev \
++              libxcursor-dev libxkbcommon-dev ninja-build && ok=1 && break
+             echo "apt: attempt $try failed - retrying in 20s (runner mirror blip)"
+
+@@ release.yml | also ships the command-line tool
+       - name: Build and package
+-        run: packaging/linux/package.sh --formats "appimage deb rpm tar"
++        run: packaging/linux/package.sh --formats "appimage deb rpm tar cli"
+       - uses: actions/upload-artifact@<ref>

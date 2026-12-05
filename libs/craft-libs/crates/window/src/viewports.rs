@@ -414,5 +414,8 @@ mod tests {
         // The same overshoot on a real monitor to the left and above still finds that monitor.
         let left_above = Rect::new(-1928.0, -1088.0, 1936.0, 1096.0);
         assert_eq!(monitor_bounds(left_above, monitor), Rect::new(-1920.0, -1080.0, 1920.0, 1080.0));
+        // A window standing on that monitor keeps finding it.
+        let there = Rect::new(-1920.0, -1080.0, 1440.0, 920.0);
+        assert_eq!(monitor_bounds(there, monitor), Rect::new(-1920.0, -1080.0, 1920.0, 1080.0));
     }
 }
