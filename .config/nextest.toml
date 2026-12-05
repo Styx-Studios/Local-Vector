@@ -1,3 +1,11 @@
 # Minimum cargo-nextest for this repository: GHSA-vc25-qg58-w57c is fixed in 0.9.150 and CI
 # installs exactly that version, so an older nextest refuses to run (exit 92 REQUIRED_VERSION_NOT_MET).
 nextest-version = "0.9.150"
+
+# CI (`--profile ci`, .github/workflows/ci.yml): collect every failure in one run instead of one per
+# push, repeat the failures at the end of the log, and terminate a test that hangs (a warning each
+# 60 s, killed after 10 of them) instead of letting it run into the job's timeout.
+[profile.ci]
+fail-fast = false
+slow-timeout = { period = "60s", terminate-after = 10 }
+failure-output = "immediate-final"
