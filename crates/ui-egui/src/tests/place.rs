@@ -787,6 +787,9 @@ fn idle(app: &mut LocalvectorApp, ctx: &egui::Context, time: &mut f64, secs: f64
 #[test]
 fn a_file_placed_while_idle_follows_its_changes() {
     let mut app = app();
+    // Render on this thread: the render worker finishes its frame in real time and wakes the app
+    // then, which this test's simulated clock would take for a wake the link watch asked for.
+    app.canvas.worker_started = true;
     app.run("prefs.set", json!({"key": "updateLinks", "value": "automatically"})).unwrap();
     let ctx = egui::Context::default();
     let mut time = 0.0;
