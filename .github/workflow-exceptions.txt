@@ -10,10 +10,10 @@ subst localapp => localvector
 subst LOCALAPP => LOCALVECTOR
 subst Local App => Local Vector
 
-@@ ci.yml | Check runs up to ~95 min on Windows (tests); see the P5 measurement
+@@ ci.yml | Check runs ~50 min on Windows with a warm cache (tests through nextest, ~35 min of it); room for a cold cache
      runs-on: ${{ matrix.os }}
 -    timeout-minutes: 60
-+    timeout-minutes: 140
++    timeout-minutes: 100
      steps:
 
 @@ ci.yml | this app's Linux deps (GTK for rfd's dialogs)
