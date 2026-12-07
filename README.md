@@ -42,6 +42,19 @@
 
 What works well, what is weak and what is planned is in the [roadmap](ROADMAP.md).
 
+### Keyboard only and screen readers
+
+`Tab` and `Shift+Tab` walk every control of each dialog, and `Space` or `Enter` activates the focused one; a test
+walks them on every change, so a control in a dialog that Tab cannot reach fails the build. Controls announce a
+name and a role to screen readers through AccessKit (UI Automation on Windows, AT-SPI on Linux). We have not yet
+run the app end to end with NVDA, Narrator or Orca: if something reads wrong or cannot be reached, please open an
+issue.
+
+The exception is the main window with no dialog open: there `Tab` shows and hides the panels, or goes to the Type
+tool, so it does not move the keyboard focus to the menu bar, the panels or the update card; the same test only
+checks their names. Drawing and editing on the canvas needs a pointer, and the artwork is painted and not announced
+object by object.
+
 ## Formats
 
 | | Formats |
