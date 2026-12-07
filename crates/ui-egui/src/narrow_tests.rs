@@ -243,18 +243,17 @@ fn debug_control_bar_top() {
     let mut app = app_with_art();
     app.run("window.control", json!({})).unwrap();
     let mut fonts = false;
-    let mut h =
-        egui_kittest::Harness::builder().with_size(egui::vec2(MIN_WIDTH, 700.0)).with_max_steps(64).with_accessibility_check(false).build_ui_state(
-            move |ui, app: &mut crate::LocalvectorApp| {
-                if !std::mem::replace(&mut fonts, true) {
-                    crate::theme::install_fonts(ui.ctx());
-                }
-                app.begin_host_iteration();
-                app.tick(ui.ctx());
-                app.ui(ui);
-            },
-            app,
-        );
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(MIN_WIDTH, 700.0)).with_max_steps(64).build_ui_state(
+        move |ui, app: &mut crate::LocalvectorApp| {
+            if !std::mem::replace(&mut fonts, true) {
+                crate::theme::install_fonts(ui.ctx());
+            }
+            app.begin_host_iteration();
+            app.tick(ui.ctx());
+            app.ui(ui);
+        },
+        app,
+    );
     h.run_steps(4);
     for node in h.root().children_recursive() {
         if let Some(rect) = node.accesskit_node().bounding_box()

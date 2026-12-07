@@ -380,7 +380,7 @@ fn a_combos_keyboard_guard_reads_the_combos_own_button_id() {
     crate::i18n::set_current(crate::i18n::Lang::EN);
     let same = std::rc::Rc::new(std::cell::Cell::new(false));
     let seen = same.clone();
-    let mut h = egui_kittest::Harness::builder().with_size(vec2(400.0, 200.0)).with_accessibility_check(false).build_ui(move |ui| {
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(400.0, 200.0)).build_ui(move |ui| {
         // The id the Enter/focus guard reconstructs before drawing, and the id egui's
         // `ComboBox::from_id_salt` gives the button: they must be equal, or the guard
         // reads and gives back the keyboard of nothing.
