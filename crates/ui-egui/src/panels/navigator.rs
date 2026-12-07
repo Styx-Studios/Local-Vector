@@ -255,7 +255,7 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let mut z = None;
-        if let Some(v) = widgets::plain_field(ui, "nav-zoom", zoom, "%", 2, 64.0) {
+        if let Some(v) = widgets::plain_field_named(ui, "nav-zoom", Some(tl!("Zoom")), zoom, "%", 2, 64.0) {
             z = Some(v);
         }
         if widgets::icon_button(ui, "dc-zoom-small", tl!("Zoom Out"), false, 22.0).clicked() {

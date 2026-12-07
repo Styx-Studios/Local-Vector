@@ -203,7 +203,7 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
     let w = ui.available_width();
     let names: Vec<&str> = SUBSETS.iter().map(|s| s.0).collect();
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(tl!("Show:")).color(t.text_dim));
+        widgets::field_label(ui, egui::RichText::new(tl!("Show:")).color(t.text_dim));
         if let Some(i) = widgets::dropdown(ui, "gl-subset", names[subset.min(names.len() - 1)], &names, (w - 50.0).max(80.0)) {
             set_pstate(ui.ctx(), "gl-subset", i);
         }
@@ -282,14 +282,14 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
         let style_w = (menus - family_w).max(40.0);
         let sample = crate::font_menu::sample_text(app);
         let look = crate::font_menu::MenuLook::of(app);
-        let pick = crate::font_menu::font_menu(ui, "gl-family", &family, family_w, sample.as_deref(), look);
+        let pick = crate::font_menu::font_menu_named(ui, "gl-family", Some(tl!("Font:")), &family, family_w, sample.as_deref(), look);
         if let Some((f, style)) = crate::font_menu::picked(app, pick) {
             let st = style.unwrap_or_else(|| db.face(&f, "Regular").map_or_else(|| "Regular".into(), |face| face.style.clone()));
             set_pstate(ui.ctx(), "gl-font", Some((f, st)));
         }
         let styles = db.styles(&family);
         let snames: Vec<&str> = styles.iter().map(String::as_str).collect();
-        if let Some(i) = widgets::dropdown_names(ui, "gl-style", &style, &snames, style_w)
+        if let Some(i) = widgets::dropdown_names_named(ui, "gl-style", Some(tl!("Style:")), &style, &snames, style_w)
             && let Some(name) = snames.get(i)
         {
             set_pstate(ui.ctx(), "gl-font", Some((family.clone(), (*name).to_string())));

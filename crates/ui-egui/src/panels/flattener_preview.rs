@@ -210,7 +210,9 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
             refresh_now = true;
         }
         let labels = Highlight::ALL.map(Highlight::label);
-        if let Some(i) = widgets::dropdown(ui, "fp-highlight", set.highlight.label(), &labels, ui.available_width().max(120.0)) {
+        if let Some(i) =
+            widgets::dropdown_named(ui, "fp-highlight", Some(tl!("Highlight:")), set.highlight.label(), &labels, ui.available_width().max(120.0))
+        {
             set.highlight = Highlight::ALL[i];
         }
     });

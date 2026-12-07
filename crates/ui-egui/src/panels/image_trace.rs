@@ -391,12 +391,12 @@ pub(crate) fn traced(app: &LocalvectorApp, r: &Value) {
 fn slider(ui: &mut Ui, label: &str, v: &mut f64, range: std::ops::RangeInclusive<f64>, suffix: &str) -> (bool, bool) {
     let mut out = (false, false);
     ui.horizontal(|ui| {
-        ui.add_sized([74.0, 22.0], egui::Label::new(egui::RichText::new(tl!(label)).size(12.0)));
+        let name = ui.add_sized([74.0, 22.0], egui::Label::new(egui::RichText::new(tl!(label)).size(12.0)));
         // The theme's widget fill matches the panel, which would hide the rail.
         let t = crate::theme::Tokens::get(ui.ctx());
         ui.visuals_mut().widgets.inactive.bg_fill = t.input_border;
         ui.visuals_mut().selection.bg_fill = t.accent;
-        let r = ui.add(egui::Slider::new(v, range).suffix(suffix).integer().trailing_fill(true));
+        let r = ui.add(egui::Slider::new(v, range).suffix(suffix).integer().trailing_fill(true)).labelled_by(name.id);
         if cfg!(test) {
             ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(("trace-slider", label)), r.rect));
         }

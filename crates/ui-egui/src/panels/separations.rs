@@ -87,19 +87,19 @@ fn settings_section(app: &mut LocalvectorApp, ui: &mut Ui) {
     let st = cms::active_settings();
     widgets::section_header(ui, tl!("Color Settings"));
     ui.horizontal(|ui| {
-        ui.label(tl!("RGB:"));
+        widgets::field_label(ui, tl!("RGB:"));
         if let Some(n) = profile_dropdown(ui, "cms-rgb", &st.rgb, ProfileKind::Rgb, None) {
             run(app, "edit.colorSettings", json!({"rgb": n}));
         }
     });
     ui.horizontal(|ui| {
-        ui.label(tl!("CMYK:"));
+        widgets::field_label(ui, tl!("CMYK:"));
         if let Some(n) = profile_dropdown(ui, "cms-cmyk", &st.cmyk, ProfileKind::Cmyk, None) {
             run(app, "edit.colorSettings", json!({"cmyk": n}));
         }
     });
     ui.horizontal(|ui| {
-        ui.label(tl!("Intent:"));
+        widgets::field_label(ui, tl!("Intent:"));
         let labels: Vec<&str> = Intent::ALL.iter().map(|i| i.label()).collect();
         if let Some(i) = widgets::dropdown(ui, "cms-intent", st.intent.label(), &labels, 170.0) {
             run(app, "edit.colorSettings", json!({"intent": Intent::ALL[i].id()}));
@@ -132,7 +132,7 @@ fn settings_section(app: &mut LocalvectorApp, ui: &mut Ui) {
         let (_, cmyk) = localvector_engine::cmd::colormgmt::doc_profiles(&d.doc);
         const WORKING: &str = "Working CMYK (don't tag)";
         ui.horizontal(|ui| {
-            ui.label(tl!("Assign:"));
+            widgets::field_label(ui, tl!("Assign:"));
             if let Some(n) = profile_dropdown(ui, "cms-assign", cmyk.as_deref().unwrap_or(WORKING), ProfileKind::Cmyk, Some(WORKING)) {
                 let v = if n == WORKING { Value::Null } else { Value::String(n) };
                 run(app, "edit.assignProfile", json!({ "cmyk": v }));
@@ -157,7 +157,7 @@ fn proof_section(app: &mut LocalvectorApp, ui: &mut Ui) {
     // A target that isn't one of ours (a loaded profile) shows its name as it is.
     let label = PROOF_TARGETS.iter().find(|(id, _)| *id == cur).map_or(cur.as_str(), |(_, l)| tl!(*l));
     let labels: Vec<&str> = PROOF_TARGETS.iter().map(|(_, l)| tl!(*l)).collect();
-    if let Some(i) = widgets::dropdown_names(ui, "proof-target", label, &labels, 230.0) {
+    if let Some(i) = widgets::dropdown_names_named(ui, "proof-target", Some(tl!("Proof Setup")), label, &labels, 230.0) {
         run(app, "view.proofSetup", json!({"target": PROOF_TARGETS[i].0}));
     }
     ui.horizontal(|ui| {

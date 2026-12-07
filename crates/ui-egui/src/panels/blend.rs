@@ -75,13 +75,15 @@ fn settings(app: &mut LocalvectorApp, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.add_space(LABEL_W);
         if mode == "distance" {
-            if let Some(d) = widgets::num_field(ui, "blend-panel-distance", Some(distance), unit, FIELD_W) {
+            if let Some(d) = widgets::num_field_named(ui, "blend-panel-distance", Some(tl!("Specified Distance")), Some(distance), unit, FIELD_W) {
                 change = Some(spacing_params("distance", steps, d));
             }
         } else {
             // Smooth Color picks the count itself: the field shows the steps, disabled.
             ui.add_enabled_ui(mode == "steps", |ui| {
-                if let Some(n) = widgets::range_field(ui, "blend-panel-steps", steps, 1.0..=1000.0, "", 0, FIELD_W) {
+                if let Some(n) =
+                    widgets::range_field_named(ui, "blend-panel-steps", Some(tl!("Specified Steps")), steps, 1.0..=1000.0, "", 0, FIELD_W)
+                {
                     change = Some(spacing_params("steps", n, distance));
                 }
             });

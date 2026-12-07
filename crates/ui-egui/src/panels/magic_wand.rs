@@ -30,12 +30,14 @@ fn row(app: &mut LocalvectorApp, ui: &mut Ui, o: &Value, label: &str, flag: &str
         }
         if let Some((key, kind, max)) = tol {
             let stroke_unit = app.session.stroke_unit();
+            // the "Tolerance:" label comes after the field, so the field is named by the row it is in
+            let name = format!("{} {}", tl!(label), tl!("Tolerance"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_enabled_ui(on, |ui| {
                     let v = o[key].as_f64().unwrap_or(0.0);
                     let n = match kind {
-                        Tol::Plain(suffix) => widgets::spin_plain(ui, ("wand", key), v, suffix, 0, 64.0, 1.0, 0.0, &[]),
-                        Tol::Weight => widgets::spin_field(ui, ("wand", key), Some(v), stroke_unit, 64.0, 1.0, 0.0, &[]),
+                        Tol::Plain(suffix) => widgets::spin_plain_named(ui, ("wand", key), Some(&name), v, suffix, 0, 64.0, 1.0, 0.0, &[]),
+                        Tol::Weight => widgets::spin_field_named(ui, ("wand", key), Some(&name), Some(v), stroke_unit, 64.0, 1.0, 0.0, &[]),
                     };
                     if let Some(n) = n {
                         app.run("magicWand.set", json!({ key: n.clamp(0.0, max) })).ok();

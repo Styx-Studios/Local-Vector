@@ -160,7 +160,7 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
             clear_selection(&ctx);
         }
         let labels: Vec<&str> = Harmony::ALL.iter().map(|h| h.label()).collect();
-        if let Some(i) = widgets::dropdown(ui, "cg-rule", h.label(), &labels, ui.available_width() - 4.0) {
+        if let Some(i) = widgets::dropdown_named(ui, "cg-rule", Some(tl!("Rule:")), h.label(), &labels, ui.available_width() - 4.0) {
             set_pstate(&ctx, "cg-harmony", i);
             clear_selection(&ctx);
         }

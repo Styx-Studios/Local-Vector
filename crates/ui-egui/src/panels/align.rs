@@ -287,7 +287,17 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
                     run_button(app, Button::Spacing("horizontal")).ok();
                 }
                 ui.add_enabled_ui(key, |ui| {
-                    if let Some(v) = widgets::spin_field(ui, "align-spacing", Some(spacing), app.session.general_unit(), 70.0, 1.0, 0.0, &[]) {
+                    if let Some(v) = widgets::spin_field_named(
+                        ui,
+                        "align-spacing",
+                        Some(tl!("Distribute Spacing:")),
+                        Some(spacing),
+                        app.session.general_unit(),
+                        70.0,
+                        1.0,
+                        0.0,
+                        &[],
+                    ) {
                         app.ui.align_spacing = v;
                     }
                 });

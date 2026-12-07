@@ -246,6 +246,19 @@ pub fn font_menu(
     sample: Option<&str>,
     look: MenuLook,
 ) -> Option<FontPick> {
+    font_menu_named(ui, id, None, current, width, sample, look)
+}
+
+/// [`font_menu`] for a row whose visible label is not an adjacent label widget.
+pub fn font_menu_named(
+    ui: &mut Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    name: Option<&str>,
+    current: &str,
+    width: f32,
+    sample: Option<&str>,
+    look: MenuLook,
+) -> Option<FontPick> {
     let state_id = ui.scope_id().with(&id).with("font-menu");
     let mut st: MenuState = ui.data(|d| d.get_temp(state_id)).unwrap_or_default();
     let height = st.header + LIST_HEIGHT;
@@ -253,7 +266,7 @@ pub fn font_menu(
     // The search field and filters stay in place over the rows, which scroll. The rows are all
     // one height (a family's styles too), so only those in view are laid out: there are thousands
     // of families.
-    let shown = widgets::combo_menu(ui, &id, current, width, |menu| {
+    let shown = widgets::combo_menu_named(ui, &id, name, current, width, |menu| {
         menu.height(height).show_rows_with_header(
             |ui| header(ui, state_id, state, current, look),
             look.row,

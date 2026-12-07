@@ -147,7 +147,7 @@ fn create(app: &mut LocalvectorApp, ui: &mut Ui) {
     let mut d = draft(app, &ctx);
     let before = d.clone();
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(tl!("Rule:")).color(t.text_dim));
+        widgets::field_label(ui, egui::RichText::new(tl!("Rule:")).color(t.text_dim));
         let labels: Vec<&str> = std::iter::once("Custom").chain(Harmony::ALL.iter().map(|h| h.label())).collect();
         let cur = d.rule.map_or("Custom", Harmony::label);
         // A rule makes the theme from the selected colour; Custom frees the colours.
