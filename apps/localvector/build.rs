@@ -15,7 +15,7 @@ fn main() -> Result<(), String> {
     res.set_icon("../../assets/app-icon/localvector.ico")
         .set("ProductName", "Local Vector")
         .set("FileDescription", "Local Vector vector illustration editor")
-        .set("CompanyName", "Learning Machines LLC")
+        .set("CompanyName", "Styx Studios")
         .set("LegalCopyright", "Copyright (c) the Local Vector authors. MIT OR Apache-2.0.")
         .set("OriginalFilename", "localvector.exe")
         .set("InternalName", "localvector");
