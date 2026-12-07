@@ -71,6 +71,8 @@ rustix = { workspace = true, features = ["std", "process"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
+# Keyboard reach: Tab stops at every enabled input widget of each screen and dialog.
+craft-a11y = { workspace = true }
 localvector-testkit = { workspace = true }
 # A variable font built in code (no font file is committed).
 localvector-text = { workspace = true, features = ["test-fonts"] }

@@ -19,6 +19,8 @@ craft-pdf = { path = "libs/craft-libs/crates/pdf/", default-features = false, fe
 craft-print = { path = "libs/craft-libs/crates/print/" }
 craft-docpath = { version = "0.1.0", path = "libs/craft-libs/crates/docpath/" }
 craft-ui = { path = "libs/craft-libs/crates/ui/", features = ["serde"] }
+# Test helper: Tab reaches every input widget of a screen (dev-dependency only); source of truth in local-libs.
+craft-a11y = { path = "libs/craft-libs/crates/a11y/" }
 craft-keymap = { path = "libs/craft-libs/crates/keymap/" }
 # Decides who draws the window frame (desktop vs. app) so the suite shares one native titlebar per
 # desktop. The `egui` feature adds `craft_window::decorate`. (craft-libs#217.)
