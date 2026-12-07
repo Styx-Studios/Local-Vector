@@ -94,6 +94,8 @@ mod narrow_tests;
 #[cfg(test)]
 mod shell_tests;
 #[cfg(test)]
+mod tab_reach_tests;
+#[cfg(test)]
 mod tests;
 
 use std::sync::atomic::{AtomicBool, Ordering};

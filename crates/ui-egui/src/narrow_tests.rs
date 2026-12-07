@@ -14,7 +14,7 @@ const MIN_WIDTH: f32 = 800.0;
 const MIN_HEIGHT: f32 = 500.0;
 
 /// An app with a document and a shape selected: real content on the canvas.
-fn app_with_art() -> LocalvectorApp {
+pub(crate) fn app_with_art() -> LocalvectorApp {
     let mut app = LocalvectorApp::new(localvector_engine::Session::new(), crate::Services::default());
     app.run("prefs.set", json!({"key": "interfaceLanguage", "value": "en"})).unwrap();
     app.run("file.new", json!({"width": 200, "height": 200})).unwrap();
@@ -92,7 +92,7 @@ fn assert_inside(harness: &Harness<'_, LocalvectorApp>, what: &str, width: f32) 
 }
 
 /// The menu commands that open a parameter dialog of their own (`menus::invoke`'s `menu_dialog`).
-const MENU_DIALOGS: &[&str] = &[
+pub(crate) const MENU_DIALOGS: &[&str] = &[
     "object.move",
     "object.rotate",
     "object.scale",
@@ -110,7 +110,7 @@ const MENU_DIALOGS: &[&str] = &[
 ];
 
 /// The dialog kinds drawn as their own window by the registry (their modules build the fields).
-const WINDOW_KINDS: &[&str] = &["preferences", "shortcuts", "newWorkspace", "manageWorkspaces", "findFont"];
+pub(crate) const WINDOW_KINDS: &[&str] = &["preferences", "shortcuts", "newWorkspace", "manageWorkspaces", "findFont"];
 
 /// Every dialog the app can open with a document and a selection on screen fits the minimum
 /// width: the UI commands that open one (run each; the open dialog is the witness), the menu

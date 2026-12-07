@@ -997,6 +997,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-a11y"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "egui_kittest",
+]
+
+[[package]]
 name = "craft-desktop-theme"
 version = "0.1.0"
 dependencies = [
@@ -3565,6 +3573,7 @@ name = "localvector-ui-egui"
 version = "0.23.0"
 dependencies = [
  "bytemuck",
+ "craft-a11y",
  "craft-icons",
  "craft-keymap",
  "craft-palette",
