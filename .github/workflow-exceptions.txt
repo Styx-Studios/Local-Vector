@@ -16,12 +16,12 @@ subst Local App => Local Vector
 +    timeout-minutes: 100
      steps:
 
-@@ ci.yml | this app's Linux deps (GTK for rfd's dialogs)
+@@ ci.yml | this app's Linux deps (a smaller set than the template's)
              sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev \
 -              libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev libgl1-mesa-dev libdbus-1-dev \
 -              mesa-vulkan-drivers pkg-config fonts-dejavu-core && ok=1 && break
 +              libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev \
-+              libgtk-3-dev pkg-config libgl1-mesa-dev mesa-vulkan-drivers fonts-dejavu-core && ok=1 && break
++              pkg-config libgl1-mesa-dev mesa-vulkan-drivers fonts-dejavu-core && ok=1 && break
              echo "apt: attempt $try failed - retrying in 20s (runner mirror blip)"
 
 @@ ci.yml | rustfmt runs on nightly (the upstream rustfmt.toml uses nightly options); stable is installed next for clippy
