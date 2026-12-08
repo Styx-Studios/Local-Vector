@@ -32,7 +32,7 @@ subst Local App => Local Vector
 +          components: rustfmt
        # Only main saves the cache; branches and PRs read main's (they do not fill the 10 GB quota with
 
-@@ ci.yml | upstream-derived gates: nightly rustfmt per file (libs/, assets/craft-fonts keep upstream style), clippy over default members, tests run on Windows too; the repo gates run in the gates job; P5 (faster CI): no debug info in the workspace crates on Windows, tests through nextest (parallel across test binaries) and doctests in a step of their own
+@@ ci.yml | upstream-derived gates: nightly rustfmt per file (libs/, assets/craft-fonts keep upstream style), clippy over default members; the repo gates run in the gates job; P5 (faster CI): no debug info in the workspace crates on Windows, tests through nextest (parallel across test binaries) and doctests in a step of their own
            save-if: ${{ github.ref == 'refs/heads/main' }}
 -      - name: Formatting (workspace members only - libs/ and assets/craft-fonts keep their upstream style)
 +      # The workspace crates build without debug info on Windows: linking the test binaries with line
@@ -70,9 +70,9 @@ subst Local App => Local Vector
 -      - name: Tests (Linux)
 -        if: runner.os == 'Linux'
 -        run: cargo test --locked
--      # The window does not open on the runner (no GPU); the target builds, and the icon/VERSIONINFO is required
--      # in the release, so it is required here too.
--      - name: Tests build (Windows)
+-      # The UI tests drive egui through kittest, with no window and no GPU, so they run on the Windows
+-      # runner too: that is where the Windows paths, the save code and the accessibility walk are exercised.
+-      - name: Tests (Windows)
 -        if: runner.os == 'Windows'
 +      - uses: taiki-e/install-action@<ref>
 +        with:
@@ -83,7 +83,7 @@ subst Local App => Local Vector
 +      - name: Tests (nextest)
          env:
 -          LOCALVECTOR_REQUIRE_WINRES: 1
--        run: cargo test --locked --no-run
+-        run: cargo test --locked
 +          LOCALVECTOR_REQUIRE_WINRES: ${{ runner.os == 'Windows' && '1' || '' }}
 +        run: cargo nextest run --locked --profile ci
 +      - name: Doctests
