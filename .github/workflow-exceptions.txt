@@ -22,7 +22,7 @@ subst Local App => Local Vector
 -              mesa-vulkan-drivers pkg-config fonts-dejavu-core && ok=1 && break
 +              libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev \
 +              pkg-config libgl1-mesa-dev mesa-vulkan-drivers fonts-dejavu-core && ok=1 && break
-             echo "apt: attempt $try failed - retrying in 20s (runner mirror blip)"
+             echo "apt: attempt $try failed - the next one skips the regional mirror of the runner"
 
 @@ ci.yml | rustfmt runs on nightly (the upstream rustfmt.toml uses nightly options); stable is installed next for clippy
          with:
@@ -137,12 +137,12 @@ subst Local App => Local Vector
        - name: Packaging dependencies
 
 @@ release.yml | Linux packaging deps of this app (Wayland, xcursor)
-           for try in 1 2 3 4 5; do
+           for try in 1 2 3; do
 -            sudo timeout --kill-after=10 180 apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libxcb1-dev libxrandr-dev libxi-dev libxcursor-dev \
 -              libxkbcommon-dev ninja-build && ok=1 && break
 +            sudo timeout --kill-after=10 180 apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libxcb1-dev libwayland-dev libxrandr-dev libxi-dev \
 +              libxcursor-dev libxkbcommon-dev ninja-build && ok=1 && break
-             echo "apt: attempt $try failed - retrying in 20s (runner mirror blip)"
+             echo "apt: attempt $try failed - the next one skips the regional mirror of the runner"
 
 @@ release.yml | also ships the command-line tool
        - name: Build and package
