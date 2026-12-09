@@ -16,10 +16,14 @@ nothing enters without review.
 
 ## Vendored winprint.rs
 
-`libs/winprint.rs` comes from `storytold/winprint.rs`. `6758393` (the PDFium download's build-dependencies
-optional behind the `pdfium` feature, with the `build.rs` code in a module under the same feature) was brought in
-separately. The app uses `winprint` with `default-features = false`; `reqwest`, `sigstore-*` and `aws-lc-sys` stopped
-being compiled.
+`libs/winprint.rs` is `storytold/winprint.rs` at `f084d35`, byte for byte, the same tree as in Local Raster and
+Local Sheets (Local PDF has the same content). What came in with it: PDF job by stream (`17f5f1e`, `b334ebb`,
+`03a4fb6`, `800a6f9`), page rendered at the job's resolution (`6f3012d`), multi-thread Direct2D factory (`f256775`), XML ticket (`2390a37`, `cbffb07`),
+`PrintTicket::from_dev_mode` and `PrinterDevice::is_xps_driver` unused for now (`8ae097e`, `bc06a7c`), the teardown of
+the tests' file ports (`f084d35`) and the PDFium download's build-dependencies optional behind the `pdfium` feature
+(`6758393`). Left out: the upstream's CI, StepSecurity and Harden-Runner commits (`.github/workflows/` stays at
+`c32b8e7` and `675a33c`) and `crates/gdi/Cargo.lock`. The app uses `winprint` with `default-features = false`;
+`reqwest`, `sigstore-*` and `aws-lc-sys` are not compiled.
 
 ## Vendored craft-update: the suite's permanent fork (outside the sync)
 
