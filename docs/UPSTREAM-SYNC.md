@@ -25,6 +25,15 @@ the tests' file ports (`f084d35`) and the PDFium download's build-dependencies o
 `c32b8e7` and `675a33c`) and `crates/gdi/Cargo.lock`. The app uses `winprint` with `default-features = false`;
 `reqwest`, `sigstore-*` and `aws-lc-sys` are not compiled.
 
+## Vendored craft-print
+
+`libs/craft-libs/crates/print` (`craft-print`, which has no source in `local-libs`) is Local Raster's copy since
+2026-12-10, the copy every app that has this crate now carries. Over the earlier copy it brings two
+`storytold/craft-libs` fixes: the validated PrintTicket gets the driver's own prefixes for its vendor namespaces back
+(`ticket::respell`; `0348d2990`, `766f1c6f2`, `23bd96375`, `5f00550cf`, #307), without which a Brother driver fails
+every page with `0x80040003`; and the reason for an empty printer list on Linux and macOS is logged (`733a038aa`, #429,
+a new `log` edge on Unix). The crate's public API did not change.
+
 ## Vendored craft-update: the suite's permanent fork (outside the sync)
 
 `libs/craft-libs/crates/update` is **out of scope** for this upstream sync. It is our crate, hosted
