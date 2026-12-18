@@ -243,8 +243,7 @@ fn cmd_doctests() -> Result<(), String> {
 }
 
 /// The workspace's own package names, for the `fmt` gate: the vendored trees under `libs/` and
-/// `assets/craft-fonts/` keep their origin formatting style, so they are never formatted here
-/// (the CI's per-file gate skips them for the same reason).
+/// `assets/craft-fonts/` keep their origin formatting style, so they are never formatted here.
 fn workspace_packages() -> Result<Vec<String>, String> {
     let out =
         cargo().args(["metadata", "--no-deps", "--format-version", "1"]).output().map_err(|e| format!("cargo metadata: failed to spawn: {e}"))?;
@@ -374,7 +373,8 @@ fn cmd_ci_i18n_report() -> Result<(), String> {
 /// `cargo xtask fmt`: formats (and only checks) the workspace's own packages. `cargo fmt --all`
 /// would also reformat the vendored trees under `libs/` in this repository's style, which is not
 /// ours to change; the CI runs this same command, so the gate and the local check cover the same
-/// files.
+/// files. The crates with a `[workspace]` of their own are not members, so each is checked by its
+/// manifest.
 fn cmd_fmt() -> Result<(), String> {
     let members = workspace_packages()?;
     let mut c = cargo();
@@ -383,8 +383,18 @@ fn cmd_fmt() -> Result<(), String> {
         c.args(["-p", name]);
     }
     c.args(["--", "--check"]);
-    run(c, "cargo fmt -p <workspace members> -- --check")
+    run(c, "cargo fmt -p <workspace members> -- --check")?;
+    for manifest in DETACHED_CRATES {
+        let mut c = cargo();
+        c.args(["fmt", "--manifest-path", manifest, "--", "--check"]);
+        run(c, &format!("cargo fmt --manifest-path {manifest} -- --check"))?;
+    }
+    Ok(())
 }
+
+/// Crates outside the workspace (a `[workspace]` table of their own): the cargo-fuzz crate and the
+/// wasm32-only example plug-in.
+const DETACHED_CRATES: &[&str] = &["crates/affinity/fuzz/Cargo.toml", "crates/plugins/example/Cargo.toml"];
 
 /// cargo-deny (licenses, bans, sources, advisories) as the CI runs it; skipped with a note when the
 /// tool is not installed (`cargo install cargo-deny --locked`).
