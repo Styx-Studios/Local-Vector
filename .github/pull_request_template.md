@@ -17,8 +17,7 @@ Base the PR on `main`, the only integration branch. Delete the sections that do 
 - [ ] tests pass on the crates I changed
 - [ ] `cargo xtask brands`, `cargo xtask assets`, `cargo xtask layers` (and `cargo xtask cursors`
       if I added a cursor)
-- [ ] formatting: the CI fmt step covers the same files you did (nightly `rustfmt`, vendored
-      `libs/` and `assets/craft-fonts/` excluded)
+- [ ] `cargo xtask fmt` (the same check the CI runs; vendored `libs/` and `assets/craft-fonts/` excluded)
 
 **Tests.** New behaviour needs a test at the right scale: unit, crate integration or end to end.
 For a bug fix, confirm the test fails before the fix.
