@@ -5,7 +5,8 @@
 //! tools and resources and forwards everything to a [`Backend`]:
 //!
 //! - [`Remote`] talks to a running desktop app through its loopback JSON-lines control channel
-//!   (`localvector --control 7979`): one `{"id","method","params"}` line in, one
+//!   (`localvector --control 7979`), on a connection the suite's bridge (`craft_mcp::remote`)
+//!   authenticated with the app's token: one `{"id","method","params"}` line in, one
 //!   `{"id","ok","result"|"error"}` line out.
 //! - [`Headless`] hosts an in-process [`localvector_engine::Session`] and implements the same
 //!   control-channel method names itself (rendering screenshots with `localvector-render`), so agents
@@ -29,9 +30,6 @@ pub use prompts::{PROMPTS, PromptArg, PromptDef};
 pub use resources::{DOC_JSON_URI, DOC_URI, TEMPLATES};
 pub use server::{PROTOCOL_VERSION, Server};
 pub use tools::{ToolResult, call_tool, tool_definitions};
-
-/// Default control-channel address of the desktop app.
-pub const DEFAULT_ADDR: &str = "127.0.0.1:7979";
 
 #[cfg(test)]
 mod tests;

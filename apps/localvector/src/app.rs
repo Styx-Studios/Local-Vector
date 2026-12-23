@@ -1,3 +1,6 @@
+use std::io::Write as _;
+
+use super::control_server::Handle;
 #[cfg(all(target_os = "macos", feature = "accessibility", feature = "wgpu"))]
 use super::gpu;
 use super::prefs::{save_prefs, save_prefs_soon};
@@ -88,7 +91,7 @@ impl eframe::App for App {
     }
     fn on_exit(&mut self) {
         file_access::unconfined(|| save_prefs(&self.app));
-        end_before_teardown(self.frames);
+        end_before_teardown(self.frames, &self.control);
     }
 }
 
@@ -143,12 +146,14 @@ impl App {
 /// its own class, which AppKit's Touch Bar support was observing it under, and AppKit aborts the
 /// app as it quits on Macs with a Touch Bar. Nothing after the window is needed on a normal quit.
 /// Not while the window is still starting up (`frames` below [`gpu::STARTUP_FRAMES`]): a graphics
-/// failure then starts the app again on another adapter (#651).
+/// failure then starts the app again on another adapter (#651). The control channel is closed here,
+/// since `main` never gets to drop it.
 #[allow(unused_variables)]
-fn end_before_teardown(frames: u64) {
+fn end_before_teardown(frames: u64, control: &Handle) {
     #[cfg(all(target_os = "macos", feature = "accessibility", feature = "wgpu"))]
     if frames >= gpu::STARTUP_FRAMES {
         log::info!("quitting");
+        control.close();
         log::logger().flush();
         std::process::exit(0);
     }
@@ -167,7 +172,8 @@ pub(crate) fn bring_window_forward(ctx: &egui::Context) {
 pub(crate) fn open_files(app: &mut LocalvectorApp, files: Vec<String>) {
     for f in files {
         if let Err(e) = localvector_ui_egui::io::open_reporting(app, &f) {
-            eprintln!("localvector: {f}: {e}");
+            // Not `eprintln!`, which panics when standard error is a closed pipe.
+            let _ = writeln!(std::io::stderr(), "localvector: {f}: {e}");
         }
     }
 }

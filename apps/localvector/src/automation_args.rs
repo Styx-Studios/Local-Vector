@@ -5,6 +5,8 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use craft_mcp::control_auth::{Token, take_token_flag};
+
 pub struct AutomationArgs {
     pub read_roots: Vec<PathBuf>,
     pub write_roots: Vec<PathBuf>,
@@ -85,12 +87,54 @@ pub fn env_control_port(value: Option<OsString>) -> Result<Option<u16>, String> 
     }
 }
 
+/// `--control-token`, taken out of `args`, and the other arguments. When it is wrong (no value, too
+/// short, given twice) the arguments come back whole, so that `--help` and `--version` among them
+/// still win; [`control_channel`] then reports it, never repeating the value.
+pub fn split_token(args: Vec<String>) -> (Result<Option<Token>, String>, Vec<String>) {
+    match take_token_flag(args.clone()) {
+        Ok((token, rest)) => (Ok(token), rest),
+        Err(e) => (Err(e), args),
+    }
+}
+
+/// An argument as a message names it: up to its first `=`. What follows may be a mistyped token.
+fn option_name(arg: &str) -> &str {
+    arg.split_once('=').map_or(arg, |(name, _)| name)
+}
+
+/// The name of `arg` when it is an option (`--…`) nobody took, rather than a file to open: one that
+/// exists under that name is a file.
+pub fn unknown_option(arg: &str) -> Option<&str> {
+    (arg.starts_with("--") && !std::path::Path::new(arg).exists()).then(|| option_name(arg))
+}
+
+/// The control channel to open, if any: its port (`--control`'s, else `LOCALVECTOR_CONTROL_PORT`'s, in
+/// `env`) and the token chosen for it. A token without a port is an error, not ignored.
+pub fn control_channel(
+    port: Option<u16>,
+    env: Option<OsString>,
+    token: Result<Option<Token>, String>,
+) -> Result<Option<(u16, Option<Token>)>, String> {
+    let token = token?;
+    let port = match port {
+        Some(port) => Some(port),
+        None => env_control_port(env)?,
+    };
+    match port {
+        Some(port) => Ok(Some((port, token))),
+        None if token.is_some() => Err("--control-token is the control channel's token: start the app with --control <port>".into()),
+        None => Ok(None),
+    }
+}
+
 /// A port from 1 to 65535 (the server would listen on 0's random port without saying which).
 fn port(name: &str, value: Option<&str>) -> Result<u16, String> {
     let need = format!("{name} needs a port number from 1 to 65535");
     match value {
         None => Err(need),
-        Some(v) => v.parse().ok().filter(|&p| p != 0).ok_or(format!("{need}, not `{v}`")),
+        Some(v) => {
+            v.parse().ok().filter(|&p| p != 0).ok_or_else(|| format!("{need}, not `{}`", if v.starts_with("--") { option_name(v) } else { v }))
+        }
     }
 }
 
@@ -193,6 +237,47 @@ mod tests {
         {
             use std::os::unix::ffi::OsStringExt;
             assert_eq!(env_control_port(Some(OsString::from_vec(vec![0x39, 0xff]))), Err(format!("{need}, not `9\u{fffd}`")));
+        }
+    }
+
+    fn strings(args: &[&str]) -> Vec<String> {
+        args.iter().map(|a| (*a).to_owned()).collect()
+    }
+
+    const CHOSEN: &str = "a-token-the-user-chose-0123456789";
+
+    #[test]
+    fn the_token_leaves_the_arguments_and_needs_a_port() {
+        let (token, rest) = split_token(strings(&["--control", "7979", "--control-token", CHOSEN, "drawing.svg"]));
+        assert_eq!(rest, ["--control", "7979", "drawing.svg"], "the token is never taken for a file");
+        let channel = control_channel(Some(7979), None, token).unwrap();
+        assert_eq!(channel, Some((7979, Some(Token::parse(CHOSEN).unwrap()))));
+        // The port may come from the environment; `--control` wins over it.
+        let (token, _) = split_token(strings(&[&format!("--control-token={CHOSEN}")]));
+        assert_eq!(control_channel(None, Some("7980".into()), token.clone()).unwrap().map(|(port, _)| port), Some(7980));
+        assert_eq!(control_channel(Some(7979), Some("abc".into()), token.clone()).unwrap().map(|(port, _)| port), Some(7979));
+        let e = control_channel(None, None, token).unwrap_err();
+        assert!(e.contains("--control <port>") && !e.contains(CHOSEN), "{e}");
+        assert_eq!(control_channel(None, None, Ok(None)), Ok(None));
+    }
+
+    #[test]
+    fn an_unknown_option_is_named_without_its_value() {
+        assert_eq!(unknown_option(&format!("--control-tokn={CHOSEN}")), Some("--control-tokn"));
+        assert_eq!(unknown_option("--what"), Some("--what"));
+        for file in ["drawing.svg", "-drawing=1.svg", "a=b.svg"] {
+            assert_eq!(unknown_option(file), None);
+        }
+        assert!(!control(&["--control", &format!("--control-token={CHOSEN}")]).unwrap_err().contains(CHOSEN));
+    }
+
+    #[test]
+    fn a_wrong_token_is_reported_after_the_other_arguments_are_read() {
+        for bad in [&["--control-token", "short", "--help"][..], &["--control-token", "--help"], &["--help", "--control-token"]] {
+            let (token, rest) = split_token(strings(bad));
+            assert!(rest.iter().any(|a| a == "--help"), "{rest:?}");
+            let e = control_channel(Some(7979), None, token).unwrap_err();
+            assert!(e.contains("--control-token") && !e.contains("short"), "{e}");
         }
     }
 }

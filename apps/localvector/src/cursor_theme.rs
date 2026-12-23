@@ -121,7 +121,8 @@ fn gsettings_value(output: &str) -> &str {
 #[cfg(target_os = "linux")]
 fn desktop_cursor() -> DesktopCursor {
     let get = |key: &str| {
-        let out = std::process::Command::new("gsettings").args(["get", "org.gnome.desktop.interface", key]).output().ok()?;
+        let mut c = std::process::Command::new("gsettings");
+        let out = super::control_server::hide_token(c.args(["get", "org.gnome.desktop.interface", key])).output().ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     };
     DesktopCursor {

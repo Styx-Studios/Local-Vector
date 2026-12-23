@@ -1,7 +1,7 @@
 //! `localvector-cli`: Local Vector from the command line.
 //!
 //! ```text
-//! localvector-cli mcp [--connect 127.0.0.1:7979 | --headless] [--automation-read-root DIR]... [--automation-write-root DIR]...
+//! localvector-cli mcp [--connect 127.0.0.1:7979 [--control-token TOKEN | --control-token-file FILE] | --headless] [--automation-read-root DIR]... [--automation-write-root DIR]...
 //! localvector-cli run [--in FILE] [--cmd id [--params '{json}'] | --commands FILE|-]... [--export out.svg]... [--scale 2]
 //! localvector-cli commands
 //! localvector-cli convert IN OUT [--scale 2] [--artboard 0 | --range 1-3,5] [--outline-text] [--decimals N] [--replace-lossy] [--editing-data] [--preserve-editing] [--ai-version 7|pdf] [--hidden-objects layer|omit|visible] [--transparent-images flatten|omit]
@@ -10,11 +10,12 @@
 //! localvector-cli perf [--paths 50000] [--deep]
 //! ```
 // Denied, not forbidden: the font listers shared with the desktop app allow it for their
-// DirectWrite (Windows) and CoreText (macOS) calls, and nothing else may.
+// DirectWrite (Windows) and CoreText (macOS) calls, and `main` for the one `remove_var` at its top;
+// nothing else may.
 #![deny(unsafe_code)]
 
+use std::ffi::OsString;
 use std::io::Write;
-use std::path::Path;
 use std::process::ExitCode;
 
 /// `println!` / `print!` that end the program quietly when stdout is closed
@@ -41,6 +42,7 @@ macro_rules! out {
 #[cfg(target_os = "macos")]
 #[path = "../../localvector/src/mac_fonts.rs"]
 mod mac_fonts;
+mod mcp_target;
 mod perf;
 /// The desktop app's settings folder, shared: exports and MCP read the same Fonts folder.
 #[path = "../../localvector/src/prefs_dir.rs"]
@@ -54,8 +56,9 @@ mod system_fonts;
 #[path = "../../localvector/src/windows_cores.rs"]
 mod windows_cores;
 
-use localvector_engine::file_access::{self, AutomationRoots};
-use localvector_mcp::{Backend, DEFAULT_ADDR, Headless, Remote, Server};
+use localvector_engine::file_access;
+use localvector_mcp::{Backend, Headless, Remote, Server};
+use mcp_target::Chosen;
 use serde_json::{Value, json};
 
 /// stdout went away. A reader that stopped early (a closed pipe) ends the program quietly, as
@@ -72,11 +75,17 @@ const USAGE: &str = "\
 localvector-cli — Local Vector automation
 
 USAGE:
-  localvector-cli mcp [--connect ADDR|PORT | --headless] [--automation-read-root DIR]... [--automation-write-root DIR]...
-      Run the MCP server on stdio. Default: connect to a running app at 127.0.0.1:7979
-      (localvector --control 7979), falling back to a headless in-process session. --connect takes
+  localvector-cli mcp [--connect ADDR|PORT [--control-token TOKEN | --control-token-file FILE] | --headless] [--automation-read-root DIR]... [--automation-write-root DIR]...
+      Run the MCP server on stdio. Default: connect to the app running at 127.0.0.1:7979
+      (localvector --control 7979) when the token file it wrote for that port is there, else run a
+      headless in-process session (the reason goes to standard error). --connect takes
       ADDR (127.0.0.1:7979) or a bare PORT (7979, which means loopback); a host that isn't loopback
-      is refused. The root flags are the suite's (craft-mcp), so one MCP client configuration works
+      is refused. The app runs nothing for a client that doesn't send its token first. With
+      --connect the token is TOKEN, else the one in FILE, else LOCALVECTOR_CONTROL_TOKEN (which,
+      unlike an argument, does not show in the process list), else the one the app wrote for the port to
+      control-PORT.token in %USERPROFILE%\\.localvector (Windows), $XDG_RUNTIME_DIR/localvector or
+      ~/.cache/localvector: for an app you started as the same user, nothing needs to be given.
+      The root flags are the suite's (craft-mcp), so one MCP client configuration works
       in every Craft app: they confine the files the agent's commands read (open, place, relink,
       library loads…) and write (save, export, package, library saves…) to DIR, links followed; each
       may be given more than once, a path inside any of its folders being allowed, and a kind left
@@ -168,6 +177,22 @@ fn help() -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // The control token's variable leaves the environment first thing, in every mode, so no process
+    // this one starts inherits it; `mcp --connect` gets the value.
+    let token_variable = match mcp_target::channel_name() {
+        Ok(name) => {
+            let value = std::env::var_os(name.env_var());
+            // SAFETY: this is the first statement of `main`: no thread of this program exists yet and
+            // no static of it starts one, so nothing else reads or writes the environment.
+            #[allow(unsafe_code, reason = "removing the token's variable before any thread exists")]
+            unsafe {
+                std::env::remove_var(name.env_var());
+            }
+            value
+        }
+        // A constant name, never refused; `mcp` would then stop, saying why.
+        Err(_) => None,
+    };
     // Before the first render: the cores the process may run on.
     #[cfg(windows)]
     windows_cores::install();
@@ -182,7 +207,7 @@ fn main() -> ExitCode {
         // `commands` and `info` take no options but `--search`, so `--help` or `-h` anywhere after
         // them prints the usage. The other subcommands check for it themselves.
         Some("commands" | "info") if help_requested(&args[1..], &["--search"]) => help(),
-        Some("mcp") => mcp(&args[1..]),
+        Some("mcp") => mcp(&args[1..], token_variable),
         Some("run") => run(&args[1..]),
         Some("commands") => commands(&args[1..]),
         Some("convert") => convert(&args[1..]),
@@ -194,7 +219,7 @@ fn main() -> ExitCode {
             outln!("localvector-cli {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        Some(other) => Err(format!("unknown subcommand `{other}`\n\n{}", usage())),
+        Some(other) => Err(format!("unknown subcommand `{}`\n\n{}", option_name(other), usage())),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,
@@ -215,51 +240,38 @@ fn with_stores(mut h: Headless) -> Headless {
     h
 }
 
-fn mcp(args: &[String]) -> Result<(), String> {
-    if help_requested(args, &["--connect", "--automation-read-root", "--automation-write-root"]) {
+/// An argument as an error names it: up to its first `=`. What follows may be a secret, such as a
+/// `--control-token=…` given to a subcommand that doesn't take it.
+fn option_name(arg: &str) -> &str {
+    arg.split_once('=').map_or(arg, |(name, _)| name)
+}
+
+/// The error for an argument that `what` (a subcommand) doesn't take.
+fn unknown_option(what: &str, arg: &str) -> String {
+    format!("unknown {what} option `{}`", option_name(arg))
+}
+
+fn mcp(args: &[String], token_variable: Option<OsString>) -> Result<(), String> {
+    if help_requested(args, &["--connect", "--control-token", "--control-token-file", "--automation-read-root", "--automation-write-root"]) {
         return help();
     }
-    // The automation roots are the suite's (`craft_mcp::automation`), so one MCP client
-    // configuration reads the same flags in every Craft app.
-    let (root_flags, rest) = craft_mcp::automation::RootFlags::take(args)?;
-    let mut connect: Option<String> = None;
-    let mut headless = false;
-    let mut it = rest.into_iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            // A bare port means loopback (`--connect 7979`); a host that isn't loopback is refused.
-            "--connect" => connect = Some(craft_mcp::remote::normalize_addr(&it.next().ok_or("--connect needs an address")?)?),
-            other if other.starts_with("--connect=") => connect = Some(craft_mcp::remote::normalize_addr(other.trim_start_matches("--connect="))?),
-            "--headless" => headless = true,
-            other => return Err(format!("unknown mcp option `{other}`")),
+    // Standard output is the client's JSON-RPC channel: whatever goes wrong here is `main`'s to
+    // print on standard error.
+    let chosen = mcp_target::choose(args, |name, connect, tokens| craft_mcp::remote::reach_app_with_variable(name, connect, tokens, token_variable))?;
+    let backend: Box<dyn Backend> = match chosen {
+        Chosen::Confined(roots) => {
+            // Every thread of this process, not only the server's: nothing reaches past the roots.
+            file_access::confine_process(roots.clone());
+            eprintln!("localvector-cli: files confined: {}", roots.describe());
+            Box::new(Headless::with_document().with_automation_roots(Some(roots)))
         }
-    }
-    let (read_roots, write_roots) = (root_flags.read, root_flags.write);
-    if headless && connect.is_some() {
-        return Err("use either --connect or --headless".into());
-    }
-    let read: Vec<&Path> = read_roots.iter().map(Path::new).collect();
-    let write: Vec<&Path> = write_roots.iter().map(Path::new).collect();
-    let roots = AutomationRoots::new(&read, &write)?;
-    if roots.is_some() && connect.is_some() {
-        return Err("--automation-read-root and --automation-write-root confine the headless server; a running app enforces its own roots: start it with `localvector --control <port> --automation-read-root <dir> --automation-write-root <dir>`"
-            .into());
-    }
-    let backend: Box<dyn Backend> = if let Some(roots) = roots {
-        // Every thread of this process, not only the server's: nothing reaches past the roots.
-        file_access::confine_process(roots.clone());
-        eprintln!("localvector-cli: files confined: {}", roots.describe());
-        Box::new(Headless::with_document().with_automation_roots(Some(roots)))
-    } else if headless {
-        Box::new(with_stores(Headless::with_document()))
-    } else if let Some(addr) = connect {
-        // Explicit address: fail loudly if the app isn't there.
-        Box::new(Remote::connect(&addr).map_err(|e| format!("cannot connect to {addr}: {e}"))?)
-    } else {
-        match Remote::connect(DEFAULT_ADDR) {
-            Ok(r) => Box::new(r),
-            Err(_) => Box::new(with_stores(Headless::with_document())),
+        Chosen::Headless { why } => {
+            if let Some(why) = why {
+                eprintln!("localvector-cli: headless ({why})");
+            }
+            Box::new(with_stores(Headless::with_document()))
         }
+        Chosen::App(app) => Box::new(Remote::new(app).map_err(|e| format!("cannot start the bridge to the app: {e}"))?),
     };
     eprintln!("localvector-cli: MCP server on stdio ({})", backend.describe());
     // The binary owns the logger, not the library: installing one here keeps an embedder that
@@ -279,7 +291,7 @@ fn commands(args: &[String]) -> Result<(), String> {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--search" => search = Some(it.next().ok_or("--search needs text")?.clone()),
-            other => return Err(format!("unknown commands option `{other}`")),
+            other => return Err(unknown_option("commands", other)),
         }
     }
     let mut h = Headless::new();
@@ -336,6 +348,7 @@ fn convert(args: &[String]) -> Result<(), String> {
             "--ai-version" => legacy.push(("aiVersion", it.next().cloned().ok_or("--ai-version needs 7 or pdf")?)),
             "--hidden-objects" => legacy.push(("hiddenObjects", it.next().cloned().ok_or("--hidden-objects needs layer, omit or visible")?)),
             "--transparent-images" => legacy.push(("transparentImages", it.next().cloned().ok_or("--transparent-images needs flatten or omit")?)),
+            f if f.starts_with("--") => return Err(unknown_option("convert", f)),
             f => files.push(f.to_string()),
         }
     }
@@ -416,6 +429,9 @@ fn with_pixel_scale(mut params: Value, path: &str, scale: f64) -> Value {
 
 fn info(args: &[String]) -> Result<(), String> {
     let file = args.first().ok_or("info needs a FILE")?;
+    if file.starts_with("--") {
+        return Err(unknown_option("info", file));
+    }
     let mut h = Headless::new();
     let opened = h.call("app.open", json!({"path": file})).map_err(|e| format!("open {file}: {e}"))?;
     let base = h.call("engine.execute", json!({"command": "file.info", "params": {}}))?;
@@ -502,7 +518,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 let raw = val("a number")?;
                 scale = raw.parse::<f64>().map_err(|_| format!("--scale {raw}: not a number"))?;
             }
-            other => return Err(format!("unknown run option `{other}`")),
+            other => return Err(unknown_option("run", other)),
         }
     }
 
@@ -573,8 +589,8 @@ fn bench(args: &[String]) -> Result<(), String> {
                 h = b.parse().map_err(|_| "bad height")?;
             }
             "--iters" => iters = it.next().and_then(|v| v.parse().ok()).ok_or("--iters needs a number")?,
-            f if file.is_none() => file = Some(f.to_string()),
-            other => return Err(format!("unknown bench option `{other}`")),
+            f if file.is_none() && !f.starts_with("--") => file = Some(f.to_string()),
+            other => return Err(unknown_option("bench", other)),
         }
     }
     let file = file.ok_or("bench needs a FILE")?;

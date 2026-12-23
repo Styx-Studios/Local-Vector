@@ -59,6 +59,8 @@ use std::time::{Duration, Instant};
 use eframe::egui_wgpu::NativeAdapterSelectorMethod;
 use eframe::wgpu::{self, Backend, Backends, DeviceType, PowerPreference};
 
+use super::control_server::Handle;
+
 /// The adapters a restart leaves out, those the window failed on, as comma-separated [`key`]s
 /// (`Vulkan:1002:164e`, `Metal:Intel Iris Pro Graphics`). Set by the app itself when it starts
 /// again.
@@ -651,9 +653,16 @@ pub struct Startup {
     ready: OnceLock<Instant>,
     /// [`START_FILE`] while the start runs ([`Self::track`]).
     start: Mutex<Option<StartFile>>,
+    /// The control channel, which a new start takes over ([`restart`]).
+    control: Handle,
 }
 
 impl Startup {
+    /// A start whose control channel is `control`.
+    pub fn with_control(control: Handle) -> Self {
+        Self { control, ..Self::default() }
+    }
+
     /// The app was created on `ctx`.
     pub fn created(&self, ctx: &egui::Context) {
         // Set once; the window is created once.
@@ -794,7 +803,7 @@ pub fn watch_first_frame(startup: Arc<Startup>) {
         // The new app records its own start.
         startup.ended();
         skip.push(failed.to_string());
-        match restart(&skip.join(",")) {
+        match restart(&skip.join(","), &startup.control) {
             Ok(()) => std::process::exit(0),
             Err(e) => {
                 log::error!("starting again failed: {e}");
@@ -908,16 +917,18 @@ pub fn finish(outcome: Result<eframe::Result, String>, startup: &Startup) -> Res
     };
     log::error!("the window failed on graphics adapter {failed} ({why}): starting again without it");
     skip.push(failed.to_string());
-    restart(&skip.join(",")).map_err(|e| format!("{why}; starting again failed: {e}"))
+    restart(&skip.join(","), &startup.control).map_err(|e| format!("{why}; starting again failed: {e}"))
 }
 
 /// Start the app again with the same arguments, leaving out the adapters in `skip`. On Unix the
 /// new app replaces this process (same process id, so an AppImage keeps its files mounted), and
-/// this returns only on failure; on Windows it starts beside this one, which then exits.
-fn restart(skip: &str) -> std::io::Result<()> {
+/// this returns only on failure; on Windows it starts beside this one, which then exits. The control
+/// channel is closed first: the new app opens it on the same port.
+fn restart(skip: &str, control: &Handle) -> std::io::Result<()> {
     log::logger().flush();
     let mut c = std::process::Command::new(std::env::current_exe()?);
     c.args(std::env::args_os().skip(1)).env(SKIP_ENV, skip);
+    control.hand_over(&mut c);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt as _;

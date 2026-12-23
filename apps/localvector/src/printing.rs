@@ -30,6 +30,7 @@ impl PrintService for SystemPrint {
 }
 
 mod system {
+    use super::super::control_server::hide_token;
     use super::{Command, PrintJob, Printer};
     pub fn printers() -> Vec<Printer> {
         craft_print::printers().into_iter().map(|p| Printer { name: p.name, default: p.default }).collect()
@@ -62,27 +63,26 @@ mod system {
             // from a command or MCP, and PrintUIEntry reads options from its arguments.
             let printer = printer.map(str::trim).filter(|p| list.iter().any(|q| q.name == *p));
             let mut cmd = setup_command(printer, default);
-            match cmd.spawn() {
+            match hide_token(&mut cmd).spawn() {
                 Ok(_) => Ok(()),
-                Err(_) => Command::new("explorer").arg("ms-settings:printers").spawn().map(|_| ()).map_err(|e| e.to_string()),
+                Err(_) => hide_token(Command::new("explorer").arg("ms-settings:printers")).spawn().map(|_| ()).map_err(|e| e.to_string()),
             }
         }
         #[cfg(target_os = "macos")]
         {
             let _ = printer;
-            Command::new("open")
-                .arg("x-apple.systempreferences:com.apple.Print-Scan-Settings.extension")
+            hide_token(Command::new("open").arg("x-apple.systempreferences:com.apple.Print-Scan-Settings.extension"))
                 .spawn()
                 .map(|_| ())
                 .map_err(|e| e.to_string())
         }
         #[cfg(not(any(windows, target_os = "macos")))]
         {
-            if Command::new("system-config-printer").spawn().is_ok() {
+            if hide_token(&mut Command::new("system-config-printer")).spawn().is_ok() {
                 return Ok(());
             }
             let url = printer.map_or_else(|| "http://localhost:631/printers/".to_string(), |p| format!("http://localhost:631/printers/{p}"));
-            Command::new("xdg-open").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+            hide_token(Command::new("xdg-open").arg(url)).spawn().map(|_| ()).map_err(|e| e.to_string())
         }
     }
 }

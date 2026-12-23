@@ -4,7 +4,7 @@ use super::portal_save;
 use super::tablet;
 #[cfg(all(windows, not(target_vendor = "win7")))]
 use super::windows_stylus;
-use super::{ClipboardProbeFactory, FilePick, PickRequest, Services, clipboard, cursor_theme, fileio, printing};
+use super::{ClipboardProbeFactory, FilePick, PickRequest, Services, clipboard, control_server::hide_token, cursor_theme, fileio, printing};
 #[cfg(target_os = "macos")]
 use super::{mac_save_format, mac_screen_color, mac_tablet};
 
@@ -123,7 +123,7 @@ fn pick_now(request: PickRequest, _parent: &Parent) -> Vec<String> {
 /// File → Show in Folder: select `path` in Finder / Explorer, or open its folder elsewhere.
 fn reveal(path: &str) -> Result<(), String> {
     explorer_safe(path)?;
-    reveal_command(path).spawn().map(|_| ()).map_err(|e| format!("can't show {path}: {e}"))
+    hide_token(&mut reveal_command(path)).spawn().map(|_| ()).map_err(|e| format!("can't show {path}: {e}"))
 }
 
 #[cfg(target_os = "macos")]
@@ -332,5 +332,5 @@ fn open_file(path: &str) -> Result<(), String> {
     let mut c = std::process::Command::new("xdg-open");
     #[cfg(not(windows))]
     c.arg(path);
-    c.spawn().map(|_| ()).map_err(|e| format!("can't open {path}: {e}"))
+    hide_token(&mut c).spawn().map(|_| ()).map_err(|e| format!("can't open {path}: {e}"))
 }

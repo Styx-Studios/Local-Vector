@@ -1,6 +1,6 @@
 //! Absolute transport budgets, independent of the time spent executing a request.
 
-use std::io::{self, Read, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
@@ -16,7 +16,8 @@ fn remaining(until: Option<Instant>) -> io::Result<Duration> {
 }
 
 pub(super) struct DeadlineReader {
-    stream: TcpStream,
+    /// As the gate hands it over: it may already hold what the client sent along with its token.
+    stream: BufReader<TcpStream>,
     idle: Duration,
     line: Duration,
     until: Option<Instant>,
@@ -24,15 +25,20 @@ pub(super) struct DeadlineReader {
 }
 
 impl DeadlineReader {
-    pub(super) fn new(stream: TcpStream, idle: Duration, line: Duration) -> Self {
+    pub(super) fn new(stream: BufReader<TcpStream>, idle: Duration, line: Duration) -> Self {
         Self { stream, idle, line, until: None, waiting_for_first_byte: false }
     }
 
     pub(super) fn begin_line(&mut self, buffered: bool) -> io::Result<()> {
-        // A partial next request already in BufReader must not get an idle budget too.
+        // A partial next request already in either BufReader must not get an idle budget too.
+        let buffered = buffered || !self.stream.buffer().is_empty();
         self.waiting_for_first_byte = !buffered;
         self.until = Some(deadline(if buffered { self.line } else { self.idle })?);
         Ok(())
+    }
+
+    pub(super) fn into_inner(self) -> BufReader<TcpStream> {
+        self.stream
     }
 }
 
@@ -41,7 +47,7 @@ impl Read for DeadlineReader {
         if buf.is_empty() {
             return Ok(0);
         }
-        self.stream.set_read_timeout(Some(remaining(self.until)?))?;
+        self.stream.get_ref().set_read_timeout(Some(remaining(self.until)?))?;
         let n = self.stream.read(buf)?;
         if n > 0 && self.waiting_for_first_byte {
             self.until = Some(deadline(self.line)?);
@@ -65,6 +71,10 @@ impl DeadlineWriter {
     pub(super) fn begin_reply(&mut self) -> io::Result<()> {
         self.until = Some(deadline(self.budget)?);
         Ok(())
+    }
+
+    pub(super) fn into_inner(self) -> TcpStream {
+        self.stream
     }
 }
 

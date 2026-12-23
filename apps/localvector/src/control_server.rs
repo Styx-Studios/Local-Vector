@@ -1,19 +1,30 @@
 //! Loopback JSON-lines control server: one request per line, one reply per line.
-//! This is the transport the MCP server (`localvector mcp --connect`) wraps.
+//! This is the transport the MCP server (`localvector-cli mcp --connect`) wraps.
+//!
+//! Reaching the port is not enough to drive the window: every connection goes through the suite's
+//! gate (`craft_mcp::control_auth::Gate`), and its first line must be
+//! `{"id":…,"method":"auth","params":{"token":"…"}}` with the run's token. One that doesn't send it
+//! is answered `authentication required` (or `busy`, when the places are taken) and closed before
+//! anything it sent runs. The token is `--control-token`'s, else `LOCALVECTOR_CONTROL_TOKEN`'s, else a
+//! random one written to `control-<port>.token` in the user's folder ([`Control::open`]); without a
+//! token the channel does not open. The accept loop and the handshake are the suite's; what follows
+//! the token is this file's.
 //!
 //! The server only ever reads requests: a line that is not a JSON object with a string `method`
-//! (an HTTP request line from a browser's cross-origin `fetch`, a stray `nc`, binary junk) gets
-//! one error reply and the connection is closed, so nothing after it is executed. Lines are
-//! bounded ([`MAX_LINE`]) and so is the number of open connections ([`MAX_CONNECTIONS`]); junk
-//! never reaches the UI thread. See `docs/control-protocol.md`.
+//! (an HTTP request line, a stray `nc`, binary junk) gets one error reply and the connection is
+//! closed, so nothing after it is executed. Lines are bounded ([`MAX_LINE`]) and so is the number
+//! of open connections ([`MAX_CONNECTIONS`]); junk never reaches the UI thread. See
+//! `docs/control-protocol.md`.
 
+use std::ffi::OsString;
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::process::Command;
+use std::sync::mpsc::{Receiver, channel, sync_channel};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
+use craft_mcp::control_auth::{AcceptLoop, AuthLimits, ChannelName, Gate, GateEvent, ServerToken, Token};
 use localvector_ui_egui::ControlRequest;
 use serde_json::{Value, json};
 
@@ -21,10 +32,14 @@ use serde_json::{Value, json};
 mod deadlines;
 use deadlines::{DeadlineReader, DeadlineWriter};
 
+/// The channel's name in the suite's scheme: it names the token folder (`.localvector`,
+/// `localvector`) and the variable a chosen token may come from (`LOCALVECTOR_CONTROL_TOKEN`).
+/// `localvector-cli` has the same one.
+const CHANNEL: &str = "localvector";
 /// Longest accepted request line (bytes, without the newline). Requests are small JSON objects;
 /// anything longer is refused and the connection closed.
 pub const MAX_LINE: usize = 4 * 1024 * 1024;
-/// Connections served at once; further ones get an error line and are closed.
+/// Authenticated connections served at once; a further one is told `busy` and closed.
 pub const MAX_CONNECTIONS: usize = 16;
 /// Size in bytes of the buffer that [`write_line`] writes a reply line through.
 const REPLY_CHUNK: usize = 64 * 1024;
@@ -57,20 +72,201 @@ impl Default for ConnectionTimeouts {
     }
 }
 
-pub fn start(port: u16, ctx: egui::Context) -> Receiver<ControlRequest> {
-    let (tx, rx) = channel::<ControlRequest>();
-    let listener = match TcpListener::bind(("127.0.0.1", port)) {
-        Ok(l) => l,
-        Err(e) => {
-            eprintln!("localvector: control server failed to bind 127.0.0.1:{port}: {e}");
-            return rx;
+/// [`CHANNEL`] as the suite's [`ChannelName`].
+pub fn channel_name() -> Result<ChannelName, String> {
+    ChannelName::new(CHANNEL)
+}
+
+/// Keep the control token's variable out of `command`, a process this app starts. `main` has
+/// already taken it out of the environment; this holds even if something puts it back.
+pub fn hide_token(command: &mut Command) -> &mut Command {
+    match channel_name() {
+        Ok(name) => command.env_remove(name.env_var()),
+        // A constant name: never refused.
+        Err(_) => command,
+    }
+}
+
+/// The gate's limits: the suite's own, with this server's [`MAX_CONNECTIONS`]. The gate's timeouts
+/// for a connection it hands over match [`ConnectionTimeouts`], which replaces them.
+fn auth_limits() -> AuthLimits {
+    let timeouts = ConnectionTimeouts::default();
+    AuthLimits { max_authenticated: MAX_CONNECTIONS, idle_timeout: Some(timeouts.idle), write_timeout: Some(timeouts.write), ..AuthLimits::default() }
+}
+
+/// The open channel: the accept loop and the run's token. Field order is drop order: the loop
+/// stops before the token file goes.
+struct Open {
+    _accepting: AcceptLoop,
+    _token: ServerToken,
+}
+
+/// The app's control channel, open or not. `main` keeps it: dropping it closes the channel, which
+/// stops the accept loop, closes the port and removes the token file. A path that ends the process
+/// without coming back to `main` closes it through a [`Handle`]. When the process is killed, or the
+/// session ends under it, the file stays until the next run on the same port replaces it.
+pub struct Control(Handle);
+
+/// Closes the channel from wherever the process is about to end.
+#[derive(Clone, Default)]
+pub struct Handle {
+    open: Arc<Mutex<Option<Open>>>,
+    /// What `main` took out of the environment, for an app that takes this one's place.
+    variable: Option<OsString>,
+}
+
+impl Handle {
+    /// Stop the accept loop and remove the token file. Nothing to do when it is closed already.
+    pub fn close(&self) {
+        let open = self.open.lock().unwrap_or_else(PoisonError::into_inner).take();
+        // Outside the lock: the stop waits for the loop's thread.
+        drop(open);
+    }
+
+    /// Give the channel up to `command`, this app started again with the same arguments: the port
+    /// and the token file are let go, and the token's variable is handed on.
+    #[cfg(feature = "wgpu")]
+    pub fn hand_over(&self, command: &mut Command) {
+        self.close();
+        if let (Some(value), Ok(name)) = (&self.variable, channel_name()) {
+            command.env(name.env_var(), value);
         }
-    };
-    eprintln!("localvector: control server listening on 127.0.0.1:{port}");
-    #[cfg(target_os = "macos")]
-    keep_answering();
-    std::thread::spawn(move || accept_loop(listener, tx, ctx));
-    rx
+    }
+}
+
+impl Drop for Control {
+    fn drop(&mut self) {
+        self.0.close();
+    }
+}
+
+impl Control {
+    /// A closed channel. `variable` is the value of `LOCALVECTOR_CONTROL_TOKEN`, which `main` took out
+    /// of the environment first thing; it is looked at only when the channel opens without a flag.
+    pub fn new(variable: Option<OsString>) -> Self {
+        Self(Handle { open: Arc::default(), variable })
+    }
+
+    pub fn handle(&self) -> Handle {
+        self.0.clone()
+    }
+
+    /// Listen on `127.0.0.1:port` with the run's token: `flag` (`--control-token`), else the variable
+    /// (an invalid one is an error naming it), else a generated one written to the user's folder.
+    /// Connections are authenticated from now on; their requests wait for the window
+    /// ([`Requests::attach`]). Fails when the port stays taken for `patience`, and when no token can
+    /// be set up: the channel never opens without one.
+    pub fn open(&self, port: u16, flag: Option<Token>, patience: Duration) -> Result<Requests, String> {
+        let name = channel_name()?;
+        let variable = self.0.variable.clone();
+        let listener = bind(port, patience)?;
+        self.serve(listener, auth_limits(), ConnectionTimeouts::default(), |listener| {
+            ServerToken::establish_with_variable(&name, listener, flag, variable)
+        })
+    }
+
+    /// [`Control::open`] on a bound `listener`, with the token set up by `establish` (tests: short
+    /// limits, and a temporary folder instead of the user's own).
+    fn serve(
+        &self,
+        listener: TcpListener,
+        limits: AuthLimits,
+        timeouts: ConnectionTimeouts,
+        establish: impl FnOnce(&TcpListener) -> std::io::Result<ServerToken>,
+    ) -> Result<Requests, String> {
+        let port = listener.local_addr().map_err(|e| format!("control listener: {e}"))?.port();
+        // The listener is dropped (the port closed) when this fails.
+        let token = establish(&listener)
+            .map_err(|e| format!("cannot set up the control token for 127.0.0.1:{port}: {e} (the control channel stays closed)"))?;
+        for stale in token.stale_files() {
+            // A file an earlier run left, which a client may still read; never a token.
+            log::warn!("{stale}");
+        }
+        let (tx, requests) = channel::<ControlRequest>();
+        let ui: Arc<OnceLock<egui::Context>> = Arc::default();
+        let gate = Gate::with_limits(token.token().clone(), limits).on_event(reporter());
+        let (refusing, waking) = (gate.clone(), Arc::clone(&ui));
+        let accepting = gate
+            .spawn(listener, move |reader, writer| {
+                serve_socket(&refusing, reader, writer, timeouts, |method, params| {
+                    let (req, rrx) = ControlRequest::new(method, params);
+                    let ticket = req.ticket();
+                    tx.send(req).ok()?;
+                    if let Some(ctx) = waking.get() {
+                        ctx.request_repaint();
+                    }
+                    Some(rrx.recv_timeout(REPLY_WAIT).unwrap_or_else(|_| timed_out(&ticket)))
+                });
+            })
+            .map_err(|e| format!("cannot start the control listener: {e}"))?;
+        // Not `eprintln!`, which panics when the write fails.
+        let mut err = std::io::stderr();
+        let _ = writeln!(err, "localvector: control server listening on 127.0.0.1:{port}");
+        // Where the token is, never the token itself.
+        let _ = match token.file() {
+            Some(file) => writeln!(err, "localvector: control token in {}", file.display()),
+            None => writeln!(err, "localvector: control token chosen with --control-token or LOCALVECTOR_CONTROL_TOKEN"),
+        };
+        *self.0.open.lock().unwrap_or_else(PoisonError::into_inner) = Some(Open { _accepting: accepting, _token: token });
+        Ok(Requests { requests, ui })
+    }
+}
+
+/// The requests of an open channel, before the window exists to answer them.
+pub struct Requests {
+    requests: Receiver<ControlRequest>,
+    ui: Arc<OnceLock<egui::Context>>,
+}
+
+impl Requests {
+    /// Wake `ctx` for every request from now on; the window's frames answer what the receiver holds
+    /// (requests that came earlier wait in it for the first frame).
+    pub fn attach(self, ctx: &egui::Context) -> Receiver<ControlRequest> {
+        // Set once: `attach` consumes the only `Requests` of the channel.
+        let _ = self.ui.set(ctx.clone());
+        #[cfg(target_os = "macos")]
+        keep_answering();
+        self.requests
+    }
+}
+
+/// Listen on `127.0.0.1:port`, trying again for `patience` while the port is taken.
+fn bind(port: u16, patience: Duration) -> Result<TcpListener, String> {
+    let start = Instant::now();
+    loop {
+        match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
+            Ok(listener) => return Ok(listener),
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && start.elapsed() < patience => std::thread::sleep(Duration::from_millis(50)),
+            Err(e) => return Err(format!("control server failed to bind 127.0.0.1:{port}: {e} (choose another port)")),
+        }
+    }
+}
+
+/// The gate's callback: what the user needs to hear (the listener failing, the machine out of
+/// threads), handed to a thread of its own that logs it. The callback runs on the gate's threads,
+/// the accepting one included, and the log writes to standard error, which blocks when that is a
+/// full pipe: so it only `try_send`s to a bounded channel, dropping the line when it is full, and
+/// never panics. Floods and handshakes are routine and not logged. The thread ends with the gate.
+fn reporter() -> impl Fn(GateEvent) + Send + Sync + 'static {
+    let (report, reports) = sync_channel::<String>(64);
+    let logging = std::thread::Builder::new().name("control-log".into()).spawn(move || {
+        for line in reports {
+            log::warn!("control server: {line}");
+        }
+    });
+    // No thread: the receiver is gone and every `try_send` fails; nothing is logged.
+    drop(logging);
+    move |event| {
+        let worth_saying = match &event {
+            GateEvent::AcceptFailed { retry_in, .. } => !retry_in.is_zero(),
+            GateEvent::NoThread { .. } => true,
+            _ => false,
+        };
+        if worth_saying {
+            // Full or closed: the line is dropped rather than waited for.
+            let _ = report.try_send(format!("{event:?}"));
+        }
+    }
 }
 
 /// The activity the control channel holds on macOS: work the user asked for, which may let the
@@ -92,73 +288,22 @@ fn keep_answering() {
     std::mem::forget(activity);
 }
 
-fn accept_loop(listener: TcpListener, tx: Sender<ControlRequest>, ctx: egui::Context) {
-    let open = Arc::new(AtomicUsize::new(0));
-    for stream in listener.incoming().flatten() {
-        let Some(slot) = acquire_slot(&open) else {
-            let mut out = DeadlineWriter::new(stream, ConnectionTimeouts::default().write);
-            // Best effort: the connection is dropped either way, and a peer that can't read the reason loses nothing.
-            if out.begin_reply().is_ok() {
-                let _ = write_line(&mut out, &json!({"ok": false, "error": "too many control connections"}));
-            }
-            continue;
-        };
-        if let Err(e) = spawn_connection(stream, tx.clone(), ctx.clone(), slot, ConnectionTimeouts::default()) {
-            eprintln!("localvector: control worker failed to start: {e}");
-        }
-    }
-}
-
-struct ConnectionSlot(Arc<AtomicUsize>);
-
-fn acquire_slot(open: &Arc<AtomicUsize>) -> Option<ConnectionSlot> {
-    let mut n = open.load(Ordering::SeqCst);
-    loop {
-        if n >= MAX_CONNECTIONS {
-            return None;
-        }
-        match open.compare_exchange_weak(n, n + 1, Ordering::SeqCst, Ordering::SeqCst) {
-            Ok(_) => return Some(ConnectionSlot(Arc::clone(open))),
-            Err(current) => n = current,
-        }
-    }
-}
-
-impl Drop for ConnectionSlot {
-    fn drop(&mut self) {
-        // Each successful acquisition creates exactly one non-cloneable guard.
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
-fn spawn_connection(
-    stream: TcpStream,
-    tx: Sender<ControlRequest>,
-    ctx: egui::Context,
-    slot: ConnectionSlot,
+/// Answer one authenticated client. `reader` may already hold a request sent in the same write as
+/// the token.
+fn serve_socket(
+    gate: &Gate,
+    reader: BufReader<TcpStream>,
+    writer: TcpStream,
     timeouts: ConnectionTimeouts,
-) -> std::io::Result<std::thread::JoinHandle<()>> {
-    std::thread::Builder::new().name("localvector-control".into()).spawn(move || {
-        let _slot = slot;
-        serve_socket(stream, timeouts, |method, params| {
-            let (req, rrx) = ControlRequest::new(method, params);
-            let ticket = req.ticket();
-            tx.send(req).ok()?;
-            ctx.request_repaint();
-            Some(rrx.recv_timeout(REPLY_WAIT).unwrap_or_else(|_| timed_out(&ticket)))
-        });
-    })
-}
-
-fn serve_socket(stream: TcpStream, timeouts: ConnectionTimeouts, handle: impl FnMut(String, Value) -> Option<Value>) {
-    let Ok(read) = stream.try_clone() else { return };
-    let read = DeadlineReader::new(read, timeouts.idle, timeouts.line);
+    handle: impl FnMut(String, Value) -> Option<Value>,
+) {
+    let mut reader = BufReader::new(DeadlineReader::new(reader, timeouts.idle, timeouts.line));
     // Replies reach the writer in [`REPLY_CHUNK`] pieces ([`write_line`]), so checking the remaining
     // budget costs one socket option call per piece, not one per JSON token.
-    let out = DeadlineWriter::new(stream, timeouts.write);
-    serve_lines_with(
-        read,
-        out,
+    let mut out = DeadlineWriter::new(writer, timeouts.write);
+    let refused = serve_lines(
+        &mut reader,
+        &mut out,
         handle,
         |reader| {
             let buffered = !reader.buffer().is_empty();
@@ -166,6 +311,10 @@ fn serve_socket(stream: TcpStream, timeouts: ConnectionTimeouts, handle: impl Fn
         },
         DeadlineWriter::begin_reply,
     );
+    if let Some(why) = refused {
+        // What was read ahead of the refused line is dropped with the outer buffer: none of it runs.
+        gate.refuse_and_close(&mut reader.into_inner().into_inner(), &mut out.into_inner(), &why);
+    }
 }
 
 /// One parsed line.
@@ -240,51 +389,43 @@ fn write_line(out: &mut impl Write, v: &Value) -> std::io::Result<()> {
     out.flush()
 }
 
-/// Serve requests from `read`, answering on `out`, until the peer closes, sends something that is
-/// not a request, or `handle` returns `None` (app gone). `handle` gets `(method, params)` and
-/// returns the reply object (the request's `id` is added here).
-#[cfg(test)]
-fn serve_lines<R: Read, W: Write>(read: R, out: W, handle: impl FnMut(String, Value) -> Option<Value>) {
-    serve_lines_with(read, out, handle, |_| Ok(()), |_| Ok(()));
-}
-
-fn serve_lines_with<R: Read, W: Write>(
-    read: R,
-    mut out: W,
+/// Serve requests from `reader`, answering on `out`, until the peer closes, `handle` returns `None`
+/// (app gone), or a line is not a request: then the reason to refuse it with comes back, and nothing
+/// after it is read. `handle` gets `(method, params)` and returns the reply object (the request's
+/// `id` is added here).
+fn serve_lines<R: Read, W: Write>(
+    reader: &mut BufReader<R>,
+    out: &mut W,
     mut handle: impl FnMut(String, Value) -> Option<Value>,
     mut begin_line: impl FnMut(&mut BufReader<R>) -> std::io::Result<()>,
     mut begin_reply: impl FnMut(&mut W) -> std::io::Result<()>,
-) {
-    let mut reader = BufReader::new(read);
+) -> Option<String> {
     let mut buf = Vec::new();
     loop {
-        if begin_line(&mut reader).is_err() {
-            return;
+        if begin_line(reader).is_err() {
+            return None;
         }
-        let reject = match read_bounded_line(&mut reader, &mut buf, MAX_LINE) {
-            Ok(false) => return,
+        match read_bounded_line(reader, &mut buf, MAX_LINE) {
+            Ok(false) => return None,
             // Nothing of a line arrived (the idle wait ran out, or the peer is gone): close without
             // a word. A line nobody asked for would be read as the reply to the client's next request.
-            Err(_) if buf.is_empty() => return,
-            Err(e) => e,
-            Ok(true) => match parse_line(&buf) {
-                Line::Blank => continue,
-                Line::Reject(e) => e,
-                Line::Request { id, method, params } => {
-                    let Some(mut r) = handle(method, params) else { return };
-                    if let Some(o) = r.as_object_mut() {
-                        o.insert("id".into(), id);
-                    }
-                    if begin_reply(&mut out).and_then(|()| write_line(&mut out, &r)).is_err() {
-                        return;
-                    }
-                    continue;
+            Err(_) if buf.is_empty() => return None,
+            Err(e) => return Some(e),
+            Ok(true) => {}
+        }
+        match parse_line(&buf) {
+            Line::Blank => {}
+            Line::Reject(e) => return Some(e),
+            Line::Request { id, method, params } => {
+                let mut r = handle(method, params)?;
+                if let Some(o) = r.as_object_mut() {
+                    o.insert("id".into(), id);
                 }
-            },
-        };
-        // Best effort: the connection closes either way, and a peer that can't read the reason loses nothing.
-        let _ = begin_reply(&mut out).and_then(|()| write_line(&mut out, &json!({"ok": false, "error": reject})));
-        return;
+                if begin_reply(out).and_then(|()| write_line(out, &r)).is_err() {
+                    return None;
+                }
+            }
+        }
     }
 }
 

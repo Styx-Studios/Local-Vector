@@ -113,7 +113,7 @@ fn ldconfig_has(output: &str, soname: &str, arch_tag: Option<&str>) -> bool {
 /// real listing starts with "N libs found in cache".
 fn read_ldconfig() -> Option<String> {
     ["/sbin/ldconfig", "/usr/sbin/ldconfig", "ldconfig"].into_iter().find_map(|cmd| {
-        let out = std::process::Command::new(cmd).arg("-p").output().ok().filter(|out| out.status.success())?;
+        let out = super::control_server::hide_token(std::process::Command::new(cmd).arg("-p")).output().ok().filter(|out| out.status.success())?;
         let text = String::from_utf8_lossy(&out.stdout).into_owned();
         text.lines().next().is_some_and(|l| l.contains("libs found in cache")).then_some(text)
     })

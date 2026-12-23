@@ -1,6 +1,6 @@
 //! Local Vector desktop app.
 //!
-//! Usage: `localvector [--control <port> [--automation-read-root <dir>]... [--automation-write-root <dir>]...]
+//! Usage: `localvector [--control <port> [--control-token <token>] [--automation-read-root <dir>]... [--automation-write-root <dir>]...]
 //! [--in-window-menus] [--new-instance] [files…]`, `localvector --version`, `localvector --help` (or `-h`)
 //!
 //! Files given while Local Vector already runs open in that window, unless `--new-instance` is given
@@ -11,7 +11,9 @@
 //!
 //! `--control <port>` (or `LOCALVECTOR_CONTROL_PORT`; a port from 1 to 65535, or the app doesn't
 //! start) starts a localhost JSON-lines control server:
-//! `{"id":1,"method":"ui.inspect","params":{}}` → `{"id":1,"ok":true,"result":…}`.
+//! `{"id":1,"method":"ui.inspect","params":{}}` → `{"id":1,"ok":true,"result":…}`, for connections
+//! whose first line proves the run's token (`control_server`): `--control-token`, else
+//! `LOCALVECTOR_CONTROL_TOKEN`, else a random one written to the user's folder.
 //! See `localvector_ui_egui::control` for the methods. `--automation-read-root` and
 //! `--automation-write-root` (or `LOCALVECTOR_AUTOMATION_READ_ROOT` / `_WRITE_ROOT`) confine the
 //! files its requests read and write (`localvector_engine::file_access`); the person at the
@@ -110,6 +112,8 @@ struct App {
     pending_maximize: bool,
     /// Frames left to retry [`window::apply_pending_maximize`].
     maximize_tries: u8,
+    /// Closes the control channel where the process ends without going back to `main` (macOS).
+    control: control_server::Handle,
 }
 
 /// `localvector --help`. Headless work (convert, run, MCP) is `localvector-cli`'s.
@@ -120,7 +124,14 @@ Opens the Local Vector desktop app with the given files.
 
 Options:
   --control <port>               Start the localhost JSON-lines control server on <port>
-                                 (or LOCALVECTOR_CONTROL_PORT)
+                                 (or LOCALVECTOR_CONTROL_PORT). If another program has the
+                                 port, whichever way it was given, the app doesn't open
+  --control-token <token>        The token its clients must send first, 16 bytes or more
+                                 (or LOCALVECTOR_CONTROL_TOKEN, which the process list doesn't
+                                 show). Without either, a random one is written to
+                                 control-<port>.token in %USERPROFILE%\\.localvector (Windows),
+                                 $XDG_RUNTIME_DIR/localvector or ~/.cache/localvector, and
+                                 removed when the app closes
   --automation-read-root <dir>   Confine the files control requests read to <dir>
                                  (may be given more than once)
   --automation-write-root <dir>  Confine the files control requests write to <dir>
@@ -136,7 +147,39 @@ Without a window (converting, scripting, the MCP server), use localvector-cli:
   localvector-cli --help
 ";
 
+/// Opens the control channel `channel` asks for ([`automation_args::control_channel`]). `None`: none
+/// was asked for.
+fn open_control(
+    control: &control_server::Control,
+    channel: Option<(u16, Option<craft_mcp::control_auth::Token>)>,
+) -> Result<Option<control_server::Requests>, String> {
+    let Some((port, token)) = channel else { return Ok(None) };
+    // An app started again by a graphics failure may find the port still held by the one it replaces.
+    #[cfg(feature = "wgpu")]
+    let restarted = !gpu::skipped().is_empty();
+    #[cfg(not(feature = "wgpu"))]
+    let restarted = false;
+    let patience = if restarted { std::time::Duration::from_secs(3) } else { std::time::Duration::ZERO };
+    control.open(port, token, patience).map(Some)
+}
+
 fn main() -> std::process::ExitCode {
+    // The control token's variable leaves the environment first thing, in every mode, so no process
+    // the app starts (the file manager, the browser, the update helper) inherits it.
+    let token_variable = match control_server::channel_name() {
+        Ok(name) => {
+            let value = std::env::var_os(name.env_var());
+            // SAFETY: this is the first statement of `main`: no thread of this program exists yet and
+            // no static of it starts one, so nothing else reads or writes the environment.
+            #[allow(unsafe_code, reason = "removing the token's variable before any thread exists")]
+            unsafe {
+                std::env::remove_var(name.env_var());
+            }
+            value
+        }
+        // A constant name, never refused; the channel would then not open, saying why.
+        Err(_) => None,
+    };
     // Windows: the update helper is a copy of this program started with `--finish-update`.
     #[cfg(windows)]
     if let Some(result) = craft_update::self_update::finish(&localvector_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>()) {
@@ -152,9 +195,11 @@ fn main() -> std::process::ExitCode {
     let mut roots_args =
         automation_args::AutomationArgs::new(root_env("LOCALVECTOR_AUTOMATION_READ_ROOT"), root_env("LOCALVECTOR_AUTOMATION_WRITE_ROOT"));
     let mut files = Vec::new();
+    let mut unknown = Vec::new();
     let mut in_window_menus = std::env::var_os("LOCALVECTOR_IN_WINDOW_MENUS").is_some_and(|v| !v.is_empty() && v != "0");
     let mut new_instance = false;
-    let mut args = std::env::args().skip(1);
+    let (control_token, args) = automation_args::split_token(std::env::args().skip(1).collect());
+    let mut args = args.into_iter();
     while let Some(a) = args.next() {
         match roots_args.consume(&a, &mut args).and_then(|root| if root { Ok(true) } else { control.consume(&a, &mut args) }) {
             Ok(true) => continue,
@@ -179,27 +224,30 @@ fn main() -> std::process::ExitCode {
                 let _ = std::io::Write::write_all(&mut std::io::stdout(), USAGE.as_bytes());
                 return std::process::ExitCode::SUCCESS;
             }
-            _ => files.push(a),
+            _ => match automation_args::unknown_option(&a) {
+                Some(name) => unknown.push(name.to_owned()),
+                None => files.push(a),
+            },
         }
     }
     let automation_args::AutomationArgs { read_roots, write_roots, .. } = roots_args;
     // After the arguments: `--control` and `--version` win over a bad environment value.
-    let control_port = match control.port {
-        Some(port) => Some(port),
-        None => match automation_args::env_control_port(std::env::var_os("LOCALVECTOR_CONTROL_PORT")) {
-            Ok(port) => port,
-            Err(e) => {
-                eprintln!("localvector: {e}");
-                return std::process::ExitCode::FAILURE;
-            }
-        },
+    let channel = match automation_args::control_channel(control.port, std::env::var_os("LOCALVECTOR_CONTROL_PORT"), control_token) {
+        Ok(channel) => channel,
+        Err(e) => {
+            eprintln!("localvector: {e}");
+            return std::process::ExitCode::FAILURE;
+        }
     };
     // Before desktop services, so every start-up warning is recorded (`logging`).
     let logger = logging::install();
+    for name in unknown {
+        log::warn!("unknown option `{name}`: ignored");
+    }
     // Files opened from the file manager while Local Vector runs open in its window (#4892). Before
     // the log file is attached: a launch that hands its files over leaves the running app's log be.
     #[cfg(not(target_os = "macos"))]
-    let instance = match single_instance::start(control_port.is_some(), new_instance, &files) {
+    let instance = match single_instance::start(channel.is_some(), new_instance, &files) {
         single_instance::Start::Forwarded => return std::process::ExitCode::SUCCESS,
         single_instance::Start::Running(primary) => primary,
     };
@@ -232,7 +280,7 @@ fn main() -> std::process::ExitCode {
     }
     // The roots confine the control channel: a bad one keeps the app from starting rather than
     // leaving agents unconfined. Without a control port there is nothing to confine.
-    let roots = if control_port.is_none() {
+    let roots = if channel.is_none() {
         if !read_roots.is_empty() || !write_roots.is_empty() {
             log::warn!("--automation-read-root and --automation-write-root confine the control channel: ignored without --control");
         }
@@ -249,6 +297,19 @@ fn main() -> std::process::ExitCode {
             }
         }
     };
+    // Before the window, so that a taken port or a token that can't be set up stops the app here, with
+    // a message. From here on `main` returns only at its end, and nothing uses `eprintln!`, whose
+    // panic on a closed standard error could leave the token file behind.
+    let control = control_server::Control::new(token_variable);
+    let requests = match open_control(&control, channel) {
+        Ok(requests) => requests,
+        Err(e) => {
+            log::error!("{e}");
+            eprintln!("localvector: {e}");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+    let control_handle = control.handle();
     let saved = read_prefs();
     let saved_window = saved.as_ref().and_then(|ui| ui.window);
     #[cfg(feature = "wgpu")]
@@ -275,7 +336,7 @@ fn main() -> std::process::ExitCode {
         log::info!("graphics processor chosen by the user ({power:?}): which GPU drives the display isn't considered");
     }
     #[cfg(feature = "wgpu")]
-    let startup = std::sync::Arc::new(gpu::Startup::default());
+    let startup = std::sync::Arc::new(gpu::Startup::with_control(control.handle()));
     // A driver that crashes the process while the window starts leaves this start recorded in the
     // log folder; the next start leaves that adapter out (#2243). Runs without preferences, which
     // write no log file, don't record their starts.
@@ -461,9 +522,8 @@ fn main() -> std::process::ExitCode {
                     rs.device.set_device_lost_callback(move |reason, msg| loss.report(&ctx, format!("{reason:?}: {msg}")));
                 }
                 app.custom_titlebar = custom_titlebar;
-                if let Some(port) = control_port {
-                    let rx = control_server::start(port, cc.egui_ctx.clone());
-                    app = app.with_control(rx).with_automation_roots(roots.clone());
+                if let Some(requests) = requests {
+                    app = app.with_control(requests.attach(&cc.egui_ctx)).with_automation_roots(roots.clone());
                     if let Some(roots) = &roots {
                         // Everywhere the app doesn't say whose work it is (worker threads), the
                         // roots hold: unconfined is only what the person at the keyboard does.
@@ -501,6 +561,7 @@ fn main() -> std::process::ExitCode {
                     winit_window,
                     pending_maximize,
                     maximize_tries: 8,
+                    control: control_handle,
                 }))
             }),
         )
@@ -509,6 +570,9 @@ fn main() -> std::process::ExitCode {
     // failure starts again below.
     #[cfg(not(target_os = "macos"))]
     drop(instance);
+    // The control channel closes and its token file goes, also before a graphics failure starts the
+    // app again on the same port.
+    drop(control);
     #[cfg(feature = "wgpu")]
     let outcome = gpu::finish(outcome, &startup);
     #[cfg(not(feature = "wgpu"))]

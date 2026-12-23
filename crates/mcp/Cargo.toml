@@ -23,6 +23,8 @@ localvector-format = { workspace = true }
 localvector-tools = { workspace = true }
 localvector-geom = { workspace = true }
 localvector-doc = { workspace = true }
+# The bridge to a running app (`craft_mcp::remote`), which sends its token first.
+craft-mcp = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
 
