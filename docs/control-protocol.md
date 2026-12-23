@@ -1,10 +1,13 @@
 # Control protocol
 
-> **Last updated:** 2026-10-31 · **Change:** Confining file access refuses a `:` in a name after the drive on Windows, an NTFS alternate data stream such as `x.svg:evil` (#3604); previously: Object → Expand… dimmed while the selection has an appearance Expand Appearance expands (`object.expand.info`'s `appearance`, #3089); previously: brush library panels (`window.brushLibrary`, `window.brushLibrary.other`, `ui.saveBrushLibrary`); previously: Transform Each opens on the values it was last confirmed with; its Copy button confirms with `copy: true` (#1732); previously: panel docking on craft-ui's layout: `ui.docking`, the parameters of `window.panel.float` and `window.panel.dock`; previously: `ui.screenshot`'s 64 MiB inline-PNG cap and its path-plus-data downgrade; symbol library panels (`window.symbolLibrary`, `window.symbolLibrary.other`, `ui.saveSymbolLibrary`); synthetic input budgets (#1709); bounded transport waits (#1726).
+> **Last updated:** 2026-12-22 · **Change:** Every connection proves the run's token first ([Authentication](#authentication)); previously: Confining file access refuses a `:` in a name after the drive on Windows, an NTFS alternate data stream such as `x.svg:evil` (#3604); previously: Object → Expand… dimmed while the selection has an appearance Expand Appearance expands (`object.expand.info`'s `appearance`, #3089); previously: brush library panels (`window.brushLibrary`, `window.brushLibrary.other`, `ui.saveBrushLibrary`); previously: Transform Each opens on the values it was last confirmed with; its Copy button confirms with `copy: true` (#1732); previously: panel docking on craft-ui's layout: `ui.docking`, the parameters of `window.panel.float` and `window.panel.dock`; previously: `ui.screenshot`'s 64 MiB inline-PNG cap and its path-plus-data downgrade; symbol library panels (`window.symbolLibrary`, `window.symbolLibrary.other`, `ui.saveSymbolLibrary`); synthetic input budgets (#1709); bounded transport waits (#1726).
 
 `localvector --control <port>` listens on `127.0.0.1:<port>` (loopback only). The port must be a number
 from 1 to 65535 (`--control=<port>` works too), given once; otherwise the app prints an error and exits
-before it starts. One JSON request per line:
+before it starts. A port that is already taken, or a token that can't be set up, also stops the app before its
+window opens, with the reason on standard error and in the log; so it does when the port comes from
+`LOCALVECTOR_CONTROL_PORT`: with that variable always set, a second window doesn't open. After the [handshake](#authentication), one JSON
+request per line:
 `{"id": 1, "method": "ui.inspect", "params": {}}` → `{"id": 1, "ok": true, "result": {...}}` or `{"id":1,"ok":false,"error":"..."}`.
 
 Set `LOCALVECTOR_CONFIG_DIR` to a dedicated directory for an isolated native test profile. Preferences,
@@ -16,22 +19,60 @@ Windows portable zip) puts that root in `LocalVectorData` next to the executable
 and the folder sit next to `LocalVector.app`, for an AppImage next to the `.AppImage` file, and a
 Flatpak install has neither. `LOCALVECTOR_NO_PREFS` never looks for the marker or creates the folder.
 
+## Authentication
+
+Any program on the computer can reach a loopback port, so the first line of every connection must prove the run's
+token. Nothing else runs before it:
+
+```json
+{"id": 1, "method": "auth", "params": {"token": "<token>"}}
+```
+
+The answer is `{"id": 1, "ok": true, "result": {"authenticated": true}}`, and requests follow on the same connection;
+they may be sent in the same write as the handshake. Any other first line, and a wrong token, gets
+`{"ok": false, "error": "authentication required"}` and the connection is closed: what was sent after it never runs.
+
+The token is the first of these that is there:
+
+1. `--control-token <token>` (at least 16 bytes; other users of the computer may see it in the process list);
+2. the variable `LOCALVECTOR_CONTROL_TOKEN`, read only without the flag; an invalid value stops the app. The app takes
+   it out of its environment as it starts, so no program it opens inherits it;
+3. a random one for this run, written to `control-<port>.token` in the user's own folder: `%USERPROFILE%\.localvector` on
+   Windows, `$XDG_RUNTIME_DIR/localvector`, else `~/.cache/localvector`, elsewhere. The file is readable by the user only.
+
+The app prints where the token is, never the token. The file is removed when the app closes. It stays when the process is
+killed or the session ends under it; the next run on that port replaces it. `--control-token` without a control port is an error.
+
+`localvector-cli mcp --connect <port>` does the handshake itself ([MCP server](mcp.md#mcp---connect-port)). By hand:
+
+```sh
+token=$(cat "$HOME/.cache/localvector/control-7979.token")   # or $XDG_RUNTIME_DIR/localvector/control-7979.token
+printf '%s\n' "{\"id\":1,\"method\":\"auth\",\"params\":{\"token\":\"$token\"}}" '{"id":2,"method":"ui.inspect"}' | nc 127.0.0.1 7979
+```
+
+At most 16 authenticated connections are served at once; a further one, with the right token, gets
+`{"ok": false, "error": "busy: too many control connections"}` and is closed. Up to 16 more may be proving their token,
+each within 10 seconds; past that the answer is `busy: too many connections waiting to authenticate`. After `busy`, nothing
+was run: retry later. The token is the same for every client and gives the whole channel: confine the files with
+the [automation roots](#confining-file-access).
+
+## Requests
+
 **Only requests are read.** Every line must be a JSON object with a string `method` (`id` and `params`
 are optional; blank lines are skipped). Anything else gets one error reply
 (`{"ok": false, "error": "… closing the connection"}`) and the server **closes the connection**, so
 nothing sent after it on that connection runs. That covers text that isn't JSON, a JSON array or number,
 an object without `method`, invalid UTF-8, and a line longer than 4 MiB. An HTTP request (for example a
 web page's cross-origin `fetch` to `127.0.0.1:<port>`) therefore can't smuggle a command in its body:
-its request line is rejected first. At most 16 connections are served at once; further ones get an error
-line and are closed. Clients that get an error reply should reconnect. The port has no authentication,
-so only enable it while you use it. Idle clients have 5 minutes to start their next line; once the
+its request line is not the handshake. Clients that get an error reply should reconnect. Idle clients have 5 minutes to start their next line; once the
 first byte arrives, the complete line must arrive within an absolute 30 seconds (trickled bytes do not
 renew it). A reply has 60 seconds to be written. Expiration closes the connection and returns its slot
 (an idle connection is closed without a line, so nothing waits where the next reply would be; a line
 that stalls gets the usual error line first);
 persistent clients can send further requests within these bounds, or reconnect after idle expiration.
 These transport budgets are separate from the existing 60-second command-processing wait.
-Transport: `apps/localvector/src/control_server.rs`.
+Transport: `apps/localvector/src/control_server.rs`; the handshake and the accept loop are the suite's
+(`craft_mcp::control_auth`, `libs/craft-libs/crates/mcp`).
 
 ## Synthetic input budgets
 
@@ -956,6 +997,7 @@ main window's shortcuts; modal dialogs block them.
 
 ## Transport hardening checklist
 
+- [x] Authenticate every connection before its first request; never open the channel without a token.
 - [x] Bound idle, partial-line and reply-write waits without renewing a partial-line deadline per byte.
 - [x] Release connection slots on worker exit, including timeout and failed worker creation.
 - [x] Preserve correlated replies and persistent connections within the transport budgets.
@@ -964,6 +1006,7 @@ main window's shortcuts; modal dialogs block them.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-22 | major | The first line of every connection must be `auth` with the run's token; a taken port stops the app. |
 | 2026-10-31 | minor | Confining file access: on Windows a `:` in a name after the drive (an NTFS alternate data stream) is refused with the device names (#3604). |
 | 2026-10-25 | minor | Panel docking on craft-ui's layout: `ui.docking`, the floating and dock parameters, native floating windows. |
 | 2026-10-24 | minor | Documented the brush library panel commands (`window.brushLibrary`, `.other`, `ui.saveBrushLibrary`, `window.userBrushLibrary1`…`10`). |

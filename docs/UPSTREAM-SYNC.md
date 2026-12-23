@@ -34,6 +34,19 @@ the tests' file ports (`f084d35`) and the PDFium download's build-dependencies o
 every page with `0x80040003`; and the reason for an empty printer list on Linux and macOS is logged (`733a038aa`, #429,
 a new `log` edge on Unix). The crate's public API did not change.
 
+## Control channel: ours past the socket
+
+The upstream's channel has no authentication; ours asks every connection for a token. These files diverge, so a
+fix to them is adapted by hand:
+
+- `apps/localvector/src/control_server.rs`: `craft_mcp::control_auth` has the accept loop, the connection limit and
+  refusals in place of the upstream's `accept_loop`, `acquire_slot` and `spawn_connection`; the channel opens before the window.
+  The line rules, the reply deadline and the tickets are still the upstream's.
+- `apps/localvector/src/control_deadlines.rs`: the reader wraps the `BufReader` the gate hands over.
+- `apps/localvector/src/main.rs`, `gpu.rs`, `app.rs`: the channel closes on every way out of the process.
+- `crates/mcp/src/backend.rs`: `Remote` wraps `craft_mcp::remote::Remote`, on a thread so a call can be cancelled.
+- `apps/localvector-cli/src/mcp_target.rs` (ours): which app or headless session `mcp` uses.
+
 ## Vendored craft-update: the suite's permanent fork (outside the sync)
 
 `libs/craft-libs/crates/update` is **out of scope** for this upstream sync. It is our crate, hosted

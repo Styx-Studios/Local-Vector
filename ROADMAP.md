@@ -51,4 +51,5 @@ in English. Only Georgian has had native review.
 ## Suite
 
 Since 2026-11 the app follows the craft standard (kittest guards, dialogs at the minimum width, AA
-contrast on the accent, craft-palette/update/icons).
+contrast on the accent, craft-palette/update/icons). The control channel asks for a token
+(`craft_mcp::control_auth`).

@@ -11,7 +11,8 @@ It has two backends:
 | **Remote** | `localvector-cli mcp --connect 127.0.0.1:7979`, or `--connect 7979` (a bare port means loopback; the app must run with `localvector --control 7979`) | Everything. Tool calls are forwarded over the [control protocol](control-protocol.md), so you watch the app change live. |
 | **Headless** | `localvector-cli mcp --headless` | An in-process engine session with a CPU renderer. Everything except the UI-only tools (`inspect_ui` or `ui_inspect`, `type_text`, `answer_dialog`, `open_panel`, `screenshot {window:true}` or `ui_screenshot`). |
 
-With no flag, the server tries `127.0.0.1:7979` and falls back to headless. Logs go to stderr; stdout carries
+With no flag, the server connects to `127.0.0.1:7979` when the token file that Local Vector wrote for that port is
+there, and is headless otherwise; the reason goes to stderr. Logs go to stderr; stdout carries
 only protocol messages.
 
 ## Install and register
@@ -81,8 +82,8 @@ localvector --control 7979
 ```
 
 The Dock, Start menu and desktop launchers start the app without `--control`, so the app opens no control
-port unless `LOCALVECTOR_CONTROL_PORT` is set. `localvector-cli mcp` with no flag tries `127.0.0.1:7979`
-once, when it starts: a server that started before the app stays headless until the MCP client restarts
+port unless `LOCALVECTOR_CONTROL_PORT` is set. `localvector-cli mcp` with no flag looks for the app at
+`127.0.0.1:7979` once, when it starts: a server that started before the app stays headless until the MCP client restarts
 it. `open -a` and PowerShell's `&` return before the app opens the port, so wait until the Local Vector
 window is open before you start the MCP client. With `--connect`, a server that finds no app stops and
 prints `localvector-cli: cannot connect to 127.0.0.1:7979: ` followed by the system's connection error, for
@@ -127,8 +128,20 @@ localvector-cli commands --search star
 ### `mcp --connect PORT`
 
 `--connect` takes an address (`127.0.0.1:7979`) or a bare port (`7979`), which means loopback. A
-host that isn't loopback is refused before anything is sent: the control channel is a local one,
-and its port is not authentication (see the [control protocol](control-protocol.md)).
+host that isn't loopback is refused before anything is sent: the control channel is a local one.
+
+The app runs nothing for a client that doesn't prove its [token](control-protocol.md#authentication) first. The
+server sends it on every connection, and finds it by itself when the same user started the app with
+`--control <port>`: it reads the file the app wrote for that port. Otherwise, in this order:
+
+- `--control-token <token>`: the token given to the app with the same flag;
+- `--control-token-file <file>`: a file that holds it;
+- the variable `LOCALVECTOR_CONTROL_TOKEN`, which, unlike a flag, does not show in the process list.
+
+The two flags need `--connect`: a chosen token goes only to the port you name. The variable is not sent to the
+default port either, but an invalid value is an error with no flag at all, and with `--connect` without a token flag. With
+`--connect`, a server that can't connect or whose token is refused stops, with the reason on stderr and
+nothing on stdout.
 
 
 ```sh

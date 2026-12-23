@@ -142,7 +142,8 @@ reach all of them.
 Every command is reachable by an agent through the control channel and MCP (`localvector-cli mcp`, see
 `docs/mcp.md`). The suite's shared plumbing lives in `libs/craft-libs/crates/mcp` (crate
 `craft-mcp`, source in the `local-libs` repo): stdio server JSON-RPC framing, `"$N"` steps of
-batch/script, `--automation-read-root`/`--automation-write-root` flags and `--connect PORT`. Use it
+batch/script, `--automation-read-root`/`--automation-write-root` flags, `--connect PORT` (`remote`) and the control
+channel's token (`control_auth`: the gate, the token file, the client's lookup). Use it
 instead of writing a new parser; what stays in this app is `crates/mcp` (tools, resources, prompts,
 cancellation) and the engine's confinement. `run --script job.json` and `commands --search TEXT` are the
 same paths without an MCP client.
@@ -179,9 +180,14 @@ Before every commit: `cargo xtask ci` (fmt, clippy `-D warnings` including the n
 tests, doctests, layers, and the `assets`, `brands` and `cursors` gates). One task id per commit (`M2.1: pen tool`).
 
 ## Running and looking at the app
-- `cargo run --release -p localvector -- --control 7979 [file.vectorcraft]`. If the log says it
-  could not bind the port, pick another one — otherwise your requests reach a different app.
-- Drive it with JSON lines on `127.0.0.1:7979`: `{"id":1,"method":"engine.execute","params":…}` and
+- The control channel's token file goes when `main` drops the channel (`control_server::Control`). Code that ends the
+  process elsewhere while the window runs closes it first (`control_server::Handle`), and nothing uses `eprintln!` or
+  `std::process::exit` once the channel is open. A process the app starts goes through `control_server::hide_token`.
+- `cargo run --release -p localvector -- --control 7979 [file.vectorcraft]`. A port already
+  taken stops the app: pick another one.
+- Drive it with JSON lines on `127.0.0.1:7979`. The first line of a connection is
+  `{"id":0,"method":"auth","params":{"token":"…"}}`, with the token of the file the app names on stderr
+  (`docs/control-protocol.md`, Authentication); then `{"id":1,"method":"engine.execute","params":…}` and
   `{"id":2,"method":"ui.screenshot","params":{"path":"…"}}`. Methods:
   `crates/ui-egui/src/control.rs`.
 - **For UI work, look at the result** (`ui.screenshot`, read the PNG). If the screenshot fails
