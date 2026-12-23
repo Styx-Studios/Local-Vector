@@ -3219,6 +3219,7 @@ dependencies = [
  "chrono",
  "clipboard-win",
  "craft-desktop-theme",
+ "craft-mcp",
  "craft-print",
  "craft-update",
  "craft-window",
@@ -3463,6 +3464,7 @@ dependencies = [
 name = "localvector-mcp"
 version = "0.23.8"
 dependencies = [
+ "craft-mcp",
  "image",
  "localvector-doc",
  "localvector-engine",

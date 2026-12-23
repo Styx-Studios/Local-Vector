@@ -374,3 +374,52 @@ fn a_remote_call_stops_waiting_for_the_app_when_cancelled() {
     done.send(()).ok();
     app.join().unwrap();
 }
+
+/// The call after a cancelled one follows once the app has answered, and gets its own reply; one
+/// cancelled while it still waited behind the first is never sent.
+#[test]
+fn calls_after_a_cancelled_one_get_their_own_reply() {
+    use std::io::BufRead;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let (answer, answering) = mpsc::channel::<()>();
+    let mut remote = crate::Remote::connect(&addr).unwrap();
+    let app = std::thread::spawn(move || {
+        listener.set_nonblocking(true).unwrap();
+        let deadline = Instant::now() + WAIT;
+        let mut conn = loop {
+            match listener.accept() {
+                Ok((conn, _)) => break conn,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
+                Err(e) => panic!("nothing connected: {e}"),
+            }
+        };
+        conn.set_nonblocking(false).unwrap();
+        conn.set_read_timeout(Some(WAIT)).unwrap();
+        let mut seen = vec![];
+        for line in BufReader::new(conn.try_clone().unwrap()).lines() {
+            let msg: Value = serde_json::from_str(&line.unwrap()).unwrap();
+            if seen.is_empty() {
+                answering.recv_timeout(WAIT).unwrap();
+            }
+            writeln!(conn, "{}", json!({"id": msg["id"], "ok": true, "result": msg["method"]})).unwrap();
+            seen.push(msg["method"].as_str().unwrap().to_owned());
+        }
+        seen
+    });
+    for method in ["first", "never"] {
+        let token = cancel::CancelToken::new();
+        let raise = token.clone();
+        let raising = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            raise.cancel();
+        });
+        let why = cancel::scope(&token, None, || remote.call(method, json!({}))).unwrap_err();
+        assert!(why.contains("cancelled"), "{why}");
+        raising.join().unwrap();
+    }
+    answer.send(()).unwrap();
+    assert_eq!(remote.call("last", json!({})), Ok(json!("last")));
+    drop(remote);
+    assert_eq!(app.join().unwrap(), ["first", "last"]);
+}

@@ -29,6 +29,7 @@ log = { workspace = true }
 image = { workspace = true }
 
 [dev-dependencies]
+craft-mcp = { workspace = true, features = ["testing"] }
 localvector-testkit = { workspace = true }
 proptest = { workspace = true }
 socket2 = { workspace = true }

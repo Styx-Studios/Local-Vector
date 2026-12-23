@@ -4,4 +4,5 @@
 
 mod cli;
 mod fileio;
+mod mcp_connect;
 mod mcp_e2e;
