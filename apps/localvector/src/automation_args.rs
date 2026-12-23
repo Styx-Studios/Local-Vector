@@ -5,7 +5,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use craft_mcp::control_auth::{Token, take_token_flag};
+use craft_mcp::control_auth::{TOKEN_FILE_FLAG, Token, take_token_flag};
 
 pub struct AutomationArgs {
     pub read_roots: Vec<PathBuf>,
@@ -103,9 +103,19 @@ fn option_name(arg: &str) -> &str {
 }
 
 /// The name of `arg` when it is an option (`--…`) nobody took, rather than a file to open: one that
-/// exists under that name is a file.
+/// exists under that name is a file. It stops the app ([`unknown_option_error`]): a mistyped
+/// `--automation-read-root` would leave the control channel unconfined.
 pub fn unknown_option(arg: &str) -> Option<&str> {
     (arg.starts_with("--") && !std::path::Path::new(arg).exists()).then(|| option_name(arg))
+}
+
+/// Why the app doesn't start with the option `name` ([`unknown_option`]).
+pub fn unknown_option_error(name: &str) -> String {
+    if name == TOKEN_FILE_FLAG {
+        format!("{name} is an option of `localvector-cli mcp`: the app takes --control-token or LOCALVECTOR_CONTROL_TOKEN")
+    } else {
+        format!("unknown option `{name}`")
+    }
 }
 
 /// The control channel to open, if any: its port (`--control`'s, else `LOCALVECTOR_CONTROL_PORT`'s, in
@@ -127,15 +137,10 @@ pub fn control_channel(
     }
 }
 
-/// A port from 1 to 65535 (the server would listen on 0's random port without saying which).
+/// A port from 1 to 65535 (the server would listen on 0's random port without saying which). The
+/// error doesn't repeat `value`, which may be a token in the wrong place.
 fn port(name: &str, value: Option<&str>) -> Result<u16, String> {
-    let need = format!("{name} needs a port number from 1 to 65535");
-    match value {
-        None => Err(need),
-        Some(v) => {
-            v.parse().ok().filter(|&p| p != 0).ok_or_else(|| format!("{need}, not `{}`", if v.starts_with("--") { option_name(v) } else { v }))
-        }
-    }
+    value.and_then(|v| v.parse().ok()).filter(|&p| p != 0).ok_or_else(|| format!("{name} needs a port number from 1 to 65535"))
 }
 
 #[cfg(test)]

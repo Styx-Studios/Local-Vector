@@ -253,6 +253,13 @@ impl AppLogger {
         }
     }
 
+    /// Keep an error in the log file alone: the caller says it on standard error in its own words.
+    pub fn error_in_file(&self, message: &str) {
+        let thread = std::thread::current();
+        let line = format_line(&timestamp(SystemTime::now()), log::Level::Error, thread.name().unwrap_or("?"), "localvector", message);
+        self.sink.lock().unwrap_or_else(PoisonError::into_inner).write(&line);
+    }
+
     /// No log file for this run (runs without preferences): log to standard error only.
     pub fn no_file(&self) {
         self.sink.lock().unwrap_or_else(PoisonError::into_inner).no_file();

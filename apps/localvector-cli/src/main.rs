@@ -145,6 +145,8 @@ USAGE:
       budget is exceeded, unless the report says the machine is busy. --deep also times work with
       no budget yet and prints memory use (the working set on Windows), with the peak so far on
       Windows and Linux.
+
+A file whose name starts with -- is given as ./--name.
 ";
 
 /// The usage text plus the formats `document.open` reads and `document.export` writes.

@@ -199,14 +199,13 @@ impl Control {
                 });
             })
             .map_err(|e| format!("cannot start the control listener: {e}"))?;
-        // Not `eprintln!`, which panics when the write fails.
-        let mut err = std::io::stderr();
-        let _ = writeln!(err, "localvector: control server listening on 127.0.0.1:{port}");
-        // Where the token is, never the token itself.
-        let _ = match token.file() {
-            Some(file) => writeln!(err, "localvector: control token in {}", file.display()),
-            None => writeln!(err, "localvector: control token chosen with --control-token or LOCALVECTOR_CONTROL_TOKEN"),
-        };
+        // The log goes to standard error and to the log file: the Windows build has only the file. (Not
+        // `eprintln!`, which panics when the write fails.) It says where the token is, never the token.
+        log::info!("control server listening on 127.0.0.1:{port}");
+        match token.file() {
+            Some(file) => log::info!("control token in {}", file.display()),
+            None => log::info!("control token chosen with --control-token or LOCALVECTOR_CONTROL_TOKEN"),
+        }
         *self.0.open.lock().unwrap_or_else(PoisonError::into_inner) = Some(Open { _accepting: accepting, _token: token });
         Ok(Requests { requests, ui })
     }
@@ -219,11 +218,12 @@ pub struct Requests {
 }
 
 impl Requests {
-    /// Wake `ctx` for every request from now on; the window's frames answer what the receiver holds
-    /// (requests that came earlier wait in it for the first frame).
+    /// Wake `ctx` for every request from now on, and once now for those that came earlier; the
+    /// window's frames answer what the receiver holds.
     pub fn attach(self, ctx: &egui::Context) -> Receiver<ControlRequest> {
         // Set once: `attach` consumes the only `Requests` of the channel.
         let _ = self.ui.set(ctx.clone());
+        ctx.request_repaint();
         #[cfg(target_os = "macos")]
         keep_answering();
         self.requests

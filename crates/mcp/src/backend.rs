@@ -1,7 +1,7 @@
 //! Where MCP tool calls end up: a control-channel method call.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
@@ -38,9 +38,21 @@ pub struct Remote {
 struct Call {
     method: String,
     params: Value,
-    /// Raised when the caller stopped waiting: a call not sent yet never is.
-    given_up: Arc<AtomicBool>,
+    /// [`QUEUED`], then either [`SENT`] or [`GIVEN_UP`].
+    state: Arc<AtomicU8>,
     reply: Sender<Result<Value, String>>,
+}
+
+/// The bridge hasn't come to the call: it is still busy with an earlier one.
+const QUEUED: u8 = 0;
+/// The bridge took the call: it went to the app, or is about to.
+const SENT: u8 = 1;
+/// The caller stopped waiting while the call was queued: it is never sent.
+const GIVEN_UP: u8 = 2;
+
+/// Move a call on from [`QUEUED`]; false when the other side was first.
+fn leave_queue(state: &AtomicU8, to: u8) -> bool {
+    state.compare_exchange(QUEUED, to, Ordering::SeqCst, Ordering::SeqCst).is_ok()
 }
 
 impl Remote {
@@ -50,8 +62,8 @@ impl Remote {
         let addr = app.addr().to_string();
         let (calls, queue) = channel::<Call>();
         std::thread::Builder::new().name("control-bridge".into()).spawn(move || {
-            for Call { method, params, given_up, reply } in queue {
-                if !given_up.load(Ordering::SeqCst) {
+            for Call { method, params, state, reply } in queue {
+                if leave_queue(&state, SENT) {
                     // The caller may have stopped waiting meanwhile: nobody is left to tell.
                     let _ = reply.send(app.call(&method, params));
                 }
@@ -74,15 +86,17 @@ impl Remote {
 impl Backend for Remote {
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
         let (reply, answer) = channel();
-        let given_up = Arc::new(AtomicBool::new(false));
-        let call = Call { method: method.to_string(), params, given_up: Arc::clone(&given_up), reply };
+        let state = Arc::new(AtomicU8::new(QUEUED));
+        let call = Call { method: method.to_string(), params, state: Arc::clone(&state), reply };
         self.calls.send(call).map_err(|_| format!("the bridge to the app at {} has ended; `{method}`: nothing was sent", self.addr))?;
         loop {
             match answer.recv_timeout(POLL) {
                 Ok(result) => return result,
                 // Always false when the call isn't a cancellable one.
                 Err(RecvTimeoutError::Timeout) if cancel::is_cancelled() => {
-                    given_up.store(true, Ordering::SeqCst);
+                    if leave_queue(&state, GIVEN_UP) {
+                        return Err(format!("the app at {}: `{method}` cancelled while it waited for an earlier call: nothing was sent", self.addr));
+                    }
                     return Err(format!(
                         "the app at {}: `{method}` failed: cancelled; the app may still finish what it was asked, which can't be stopped from here; operation may have completed; inspect state before retrying",
                         self.addr

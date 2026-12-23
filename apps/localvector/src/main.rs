@@ -143,6 +143,8 @@ Options:
   --version                     Print the version and exit
   -h, --help                     Print this help and exit
 
+An option that isn't listed here stops the app. A file whose name starts with -- is given as ./--name.
+
 Without a window (converting, scripting, the MCP server), use localvector-cli:
   localvector-cli --help
 ";
@@ -161,6 +163,30 @@ fn open_control(
     let restarted = false;
     let patience = if restarted { std::time::Duration::from_secs(3) } else { std::time::Duration::ZERO };
     control.open(port, token, patience).map(Some)
+}
+
+/// Opens the log file, next to the preferences. Runs without preferences (agents' test runs) log to
+/// standard error only, so they don't rotate away the user's own logs.
+fn open_log(logger: Option<&logging::AppLogger>) {
+    let Some(logger) = logger else { return };
+    match log_dir().filter(|_| prefs_enabled()) {
+        Some(dir) => match logger.attach_dir(&dir) {
+            Ok(path) => log::info!("Local Vector {}, log file {}", env!("CARGO_PKG_VERSION"), path.display()),
+            // Standard error only by now (`attach_dir` gave up on the file); unlike `eprintln!`, never panics.
+            Err(e) => log::warn!("no log file: {e}"),
+        },
+        None => logger.no_file(),
+    }
+}
+
+/// The app doesn't start: `why` once on standard error and once in the log file, all there is of it
+/// for a Windows build started without a terminal.
+fn refuse_start(logger: Option<&logging::AppLogger>, why: &str) -> std::process::ExitCode {
+    if let Some(logger) = logger {
+        logger.error_in_file(why);
+    }
+    eprintln!("localvector: {why}");
+    std::process::ExitCode::FAILURE
 }
 
 fn main() -> std::process::ExitCode {
@@ -195,7 +221,7 @@ fn main() -> std::process::ExitCode {
     let mut roots_args =
         automation_args::AutomationArgs::new(root_env("LOCALVECTOR_AUTOMATION_READ_ROOT"), root_env("LOCALVECTOR_AUTOMATION_WRITE_ROOT"));
     let mut files = Vec::new();
-    let mut unknown = Vec::new();
+    let mut unknown: Option<String> = None;
     let mut in_window_menus = std::env::var_os("LOCALVECTOR_IN_WINDOW_MENUS").is_some_and(|v| !v.is_empty() && v != "0");
     let mut new_instance = false;
     let (control_token, args) = automation_args::split_token(std::env::args().skip(1).collect());
@@ -225,10 +251,19 @@ fn main() -> std::process::ExitCode {
                 return std::process::ExitCode::SUCCESS;
             }
             _ => match automation_args::unknown_option(&a) {
-                Some(name) => unknown.push(name.to_owned()),
+                Some(name) => {
+                    unknown.get_or_insert_with(|| automation_args::unknown_option_error(name));
+                }
                 None => files.push(a),
             },
         }
+    }
+    // After the whole list, so `--help` and `--version` win; before anything is opened, or handed to a
+    // window that is already open.
+    if let Some(why) = unknown {
+        let logger = logging::install();
+        open_log(logger);
+        return refuse_start(logger, &why);
     }
     let automation_args::AutomationArgs { read_roots, write_roots, .. } = roots_args;
     // After the arguments: `--control` and `--version` win over a bad environment value.
@@ -241,9 +276,6 @@ fn main() -> std::process::ExitCode {
     };
     // Before desktop services, so every start-up warning is recorded (`logging`).
     let logger = logging::install();
-    for name in unknown {
-        log::warn!("unknown option `{name}`: ignored");
-    }
     // Files opened from the file manager while Local Vector runs open in its window (#4892). Before
     // the log file is attached: a launch that hands its files over leaves the running app's log be.
     #[cfg(not(target_os = "macos"))]
@@ -266,18 +298,8 @@ fn main() -> std::process::ExitCode {
     prefs_dir::install_fonts();
     // The log file lives in the settings directory, next to the preferences; opened after the
     // arguments, so `--version` leaves no file behind. Records logged until now are written to it
-    // first. Runs without preferences (agents' test runs) log to standard error only, so they
-    // don't rotate away the user's own logs.
-    if let Some(logger) = logger {
-        match log_dir().filter(|_| prefs_enabled()) {
-            Some(dir) => match logger.attach_dir(&dir) {
-                Ok(path) => log::info!("Local Vector {}, log file {}", env!("CARGO_PKG_VERSION"), path.display()),
-                // Standard error only by now (`attach_dir` gave up on the file); unlike `eprintln!`, never panics.
-                Err(e) => log::warn!("no log file: {e}"),
-            },
-            None => logger.no_file(),
-        }
-    }
+    // first.
+    open_log(logger);
     // The roots confine the control channel: a bad one keeps the app from starting rather than
     // leaving agents unconfined. Without a control port there is nothing to confine.
     let roots = if channel.is_none() {
@@ -290,11 +312,7 @@ fn main() -> std::process::ExitCode {
         let write: Vec<&std::path::Path> = write_roots.iter().map(std::path::PathBuf::as_path).collect();
         match AutomationRoots::new(&read, &write) {
             Ok(roots) => roots,
-            Err(e) => {
-                log::error!("{e}");
-                eprintln!("localvector: {e}");
-                return std::process::ExitCode::FAILURE;
-            }
+            Err(e) => return refuse_start(logger, &e),
         }
     };
     // Before the window, so that a taken port or a token that can't be set up stops the app here, with
@@ -303,11 +321,7 @@ fn main() -> std::process::ExitCode {
     let control = control_server::Control::new(token_variable);
     let requests = match open_control(&control, channel) {
         Ok(requests) => requests,
-        Err(e) => {
-            log::error!("{e}");
-            eprintln!("localvector: {e}");
-            return std::process::ExitCode::FAILURE;
-        }
+        Err(e) => return refuse_start(logger, &e),
     };
     let control_handle = control.handle();
     let saved = read_prefs();
