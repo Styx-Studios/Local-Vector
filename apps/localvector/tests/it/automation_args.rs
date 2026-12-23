@@ -84,13 +84,13 @@ fn explicit_dash_folder_does_not_consume_version() {
 #[test]
 fn control_without_a_valid_port_fails_before_startup() {
     let need = "--control needs a port number from 1 to 65535";
-    rejects(&["--control", "--automation-read-root", ".", "--automation-write-root", "."], &format!("{need}, not `--automation-read-root`"));
+    rejects(&["--control", "--automation-read-root", ".", "--automation-write-root", "."], need);
     rejects(&["--control"], need);
-    rejects(&["--control", "abc"], &format!("{need}, not `abc`"));
-    rejects(&["--control=0"], &format!("{need}, not `0`"));
-    rejects(&["--control="], &format!("{need}, not ``"));
+    rejects(&["--control", "abc"], need);
+    rejects(&["--control=0"], need);
+    rejects(&["--control="], need);
     rejects(&["--control", "7979", "--control", "7980"], "--control given twice");
-    rejects_with_env(&[], &[("LOCALVECTOR_CONTROL_PORT", "abc")], "LOCALVECTOR_CONTROL_PORT needs a port number from 1 to 65535, not `abc`");
+    rejects_with_env(&[], &[("LOCALVECTOR_CONTROL_PORT", "abc")], "LOCALVECTOR_CONTROL_PORT needs a port number from 1 to 65535");
 }
 
 #[test]

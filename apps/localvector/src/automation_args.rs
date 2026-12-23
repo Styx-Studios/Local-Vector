@@ -200,14 +200,15 @@ mod tests {
         Ok(control.port)
     }
 
+    /// The error never repeats what stood in the port's place: it may be a token.
     #[test]
     fn control_needs_a_port_from_1_to_65535() {
         let need = "--control needs a port number from 1 to 65535";
         assert_eq!(control(&["--control"]), Err(need.into()));
-        assert_eq!(control(&["--control", "--automation-read-root"]), Err(format!("{need}, not `--automation-read-root`")));
+        assert_eq!(control(&["--control", "--automation-read-root"]), Err(need.into()));
         for bad in ["abc", "0", "70000", "-1", ""] {
-            assert_eq!(control(&["--control", bad]), Err(format!("{need}, not `{bad}`")));
-            assert_eq!(control(&[&format!("--control={bad}")]), Err(format!("{need}, not `{bad}`")));
+            assert_eq!(control(&["--control", bad]), Err(need.into()));
+            assert_eq!(control(&[&format!("--control={bad}")]), Err(need.into()));
         }
         assert_eq!(control(&["--control", "7979"]), Ok(Some(7979)));
         assert_eq!(control(&["--control=65535"]), Ok(Some(65535)));
@@ -231,12 +232,12 @@ mod tests {
         assert_eq!(env_control_port(Some("".into())), Ok(None));
         assert_eq!(env_control_port(Some("7979".into())), Ok(Some(7979)));
         let need = "LOCALVECTOR_CONTROL_PORT needs a port number from 1 to 65535";
-        assert_eq!(env_control_port(Some("abc".into())), Err(format!("{need}, not `abc`")));
-        assert_eq!(env_control_port(Some("0".into())), Err(format!("{need}, not `0`")));
+        assert_eq!(env_control_port(Some("abc".into())), Err(need.into()));
+        assert_eq!(env_control_port(Some("0".into())), Err(need.into()));
         #[cfg(unix)]
         {
             use std::os::unix::ffi::OsStringExt;
-            assert_eq!(env_control_port(Some(OsString::from_vec(vec![0x39, 0xff]))), Err(format!("{need}, not `9\u{fffd}`")));
+            assert_eq!(env_control_port(Some(OsString::from_vec(vec![0x39, 0xff]))), Err(need.into()));
         }
     }
 

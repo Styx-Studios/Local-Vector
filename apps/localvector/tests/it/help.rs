@@ -57,6 +57,7 @@ fn prints_usage(args: &[&str], env: &[(&str, &str)]) {
     for flag in ["--control", "--control-token", "--automation-read-root", "--automation-write-root", "--in-window-menus", "--version", "--help"] {
         assert!(stdout.contains(flag), "{args:?}: usage doesn't mention {flag}: {stdout}");
     }
+    assert!(stdout.contains("./--name"), "{args:?}: usage doesn't say how to open a file named like an option: {stdout}");
     // Headless work is the CLI's: the usage says where to go.
     assert!(stdout.contains("localvector-cli"), "{args:?}: {stdout}");
 }

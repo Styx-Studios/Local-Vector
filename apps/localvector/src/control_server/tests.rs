@@ -579,6 +579,51 @@ fn the_token_file_lives_as_long_as_the_channel() {
     drop(control);
 }
 
+/// A request that comes while the window loads waits for it: attaching the window's context asks for
+/// the frame that answers it.
+#[test]
+fn a_request_before_the_window_is_answered_after_attach() {
+    let tmp = TestTokenDir::new("early").unwrap();
+    let control = Control::new(None);
+    let listener = bind(0, Duration::ZERO).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let early = control.serve(listener, short_limits(), ConnectionTimeouts::default(), |l| tmp.establish(l, None)).unwrap();
+    let mut remote = connect_to(port, &tmp).unwrap();
+    let client = std::thread::spawn(move || remote.call("ui.inspect", json!({})));
+    // It is in the queue before there is a window: taken out to see that, and put back.
+    let req = early.requests.recv_timeout(WAIT).unwrap();
+    let (queue, requests) = channel();
+    queue.send(req).unwrap();
+    let early = Requests { requests, ui: early.ui };
+
+    let ctx = egui::Context::default();
+    let (woken, frames) = channel();
+    ctx.set_request_repaint_callback(move |_| {
+        // The test may be over.
+        let _ = woken.send(());
+    });
+    assert!(frames.try_recv().is_err());
+    let requests = early.attach(&ctx);
+    assert!(frames.try_recv().is_ok(), "no frame was asked for: the request would wait for an unrelated one");
+    // What that frame does.
+    let req = requests.try_recv().unwrap();
+    assert!(req.claim());
+    req.reply.send(json!({"ok": true, "result": 7})).unwrap();
+    assert_eq!(client.join().unwrap(), Ok(json!(7)));
+}
+
+/// The Windows build has no standard error: the log says where the token is, and never the token.
+#[test]
+fn opening_the_channel_logs_the_token_file() {
+    let tmp = TestTokenDir::new("log").unwrap();
+    // The only test of this binary that installs the app's logger.
+    let log = crate::logging::install().unwrap().attach_dir(&tmp.path().join("logs")).unwrap();
+    let (_control, _requests, port) = open_in(&tmp, short_limits(), ConnectionTimeouts::default());
+    let text = std::fs::read_to_string(log).unwrap();
+    assert!(text.contains(&tmp.tokens().file_for_port(port).display().to_string()), "{text}");
+    assert!(!text.contains(tmp.tokens().read_port(port).unwrap().as_str()), "the log has the token");
+}
+
 #[test]
 fn without_a_token_the_channel_never_opens() {
     let control = Control::new(None);

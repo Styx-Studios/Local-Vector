@@ -383,6 +383,7 @@ fn calls_after_a_cancelled_one_get_their_own_reply() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let (answer, answering) = mpsc::channel::<()>();
+    let (arrived, arriving) = mpsc::channel::<()>();
     let mut remote = crate::Remote::connect(&addr).unwrap();
     let app = std::thread::spawn(move || {
         listener.set_nonblocking(true).unwrap();
@@ -400,6 +401,7 @@ fn calls_after_a_cancelled_one_get_their_own_reply() {
         for line in BufReader::new(conn.try_clone().unwrap()).lines() {
             let msg: Value = serde_json::from_str(&line.unwrap()).unwrap();
             if seen.is_empty() {
+                arrived.send(()).unwrap();
                 answering.recv_timeout(WAIT).unwrap();
             }
             writeln!(conn, "{}", json!({"id": msg["id"], "ok": true, "result": msg["method"]})).unwrap();
@@ -407,17 +409,23 @@ fn calls_after_a_cancelled_one_get_their_own_reply() {
         }
         seen
     });
-    for method in ["first", "never"] {
-        let token = cancel::CancelToken::new();
-        let raise = token.clone();
-        let raising = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(300));
-            raise.cancel();
-        });
-        let why = cancel::scope(&token, None, || remote.call(method, json!({}))).unwrap_err();
-        assert!(why.contains("cancelled"), "{why}");
-        raising.join().unwrap();
-    }
+    // Cancelled once the app has it.
+    let token = cancel::CancelToken::new();
+    let raise = token.clone();
+    let raising = std::thread::spawn(move || {
+        let arrived = arriving.recv_timeout(WAIT).is_ok();
+        // Also when it never came, so the call below ends.
+        raise.cancel();
+        arrived
+    });
+    let why = cancel::scope(&token, None, || remote.call("first", json!({}))).unwrap_err();
+    assert!(raising.join().unwrap(), "the app never got the call");
+    assert!(why.contains("cancelled") && why.contains("may have completed") && !why.contains("nothing was sent"), "{why}");
+    // Cancelled while the app still holds the first: it only waited.
+    let token = cancel::CancelToken::new();
+    token.cancel();
+    let why = cancel::scope(&token, None, || remote.call("never", json!({}))).unwrap_err();
+    assert!(why.contains("cancelled") && why.contains("nothing was sent") && !why.contains("may have completed"), "{why}");
     answer.send(()).unwrap();
     assert_eq!(remote.call("last", json!({})), Ok(json!("last")));
     drop(remote);

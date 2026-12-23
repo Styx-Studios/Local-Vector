@@ -145,6 +145,14 @@ fn an_unknown_option_is_named_without_its_value() {
 }
 
 #[test]
+fn help_says_how_to_give_a_file_named_like_an_option() {
+    let tmp = TestTokenDir::new("help").unwrap();
+    let mut cmd = Command::new(BIN);
+    let out = tmp.isolate(&mut cmd, &channel()).arg("--help").output().unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).contains("./--name"));
+}
+
+#[test]
 fn a_start_that_fails_says_why_on_standard_error_only() {
     let tmp = TestTokenDir::new("refused").unwrap();
     let app = StandIn::start(free_listener(), Token::generate().unwrap());
