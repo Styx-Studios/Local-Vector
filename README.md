@@ -134,7 +134,7 @@ the updater and every other network path use pure-Rust cryptography (RustCrypto)
 - Our own updater and release pipeline.
 - TLS moved to the pure-Rust provider (RustCrypto).
 - Live automation of the open app goes through `craft-mcp`, shared by every Local app; its loopback port asks for
-  a token that changes on every run.
+  a token: a new random one on every run, unless you choose it.
 
 **What we still take from upstream:** fixes that matter to us (crashes, data loss, security, file
 compatibility), reviewed one by one and adapted; new features and UI changes are not merged

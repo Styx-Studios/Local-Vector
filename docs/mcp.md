@@ -131,12 +131,15 @@ localvector-cli commands --search star
 host that isn't loopback is refused before anything is sent: the control channel is a local one.
 
 The app runs nothing for a client that doesn't prove its [token](control-protocol.md#authentication) first. The
-server sends it on every connection, and finds it by itself when the same user started the app with
-`--control <port>`: it reads the file the app wrote for that port. Otherwise, in this order:
+server sends it on every connection, and takes the first of these that is there:
 
-- `--control-token <token>`: the token given to the app with the same flag;
-- `--control-token-file <file>`: a file that holds it;
-- the variable `LOCALVECTOR_CONTROL_TOKEN`, which, unlike a flag, does not show in the process list.
+1. `--control-token <token>`, the token given to the app with the same flag, or `--control-token-file <file>`, a file
+   that holds it (one or the other);
+2. the variable `LOCALVECTOR_CONTROL_TOKEN`, which, unlike a flag, does not show in the process list;
+3. the file the app wrote for that port, when the same user started it with `--control <port>`: nothing needs to be given.
+
+With the variable set and an app that generated its own token, the variable's is the one sent, and the app refuses the
+connection: unset it, or name the app's file with `--control-token-file`.
 
 The two flags need `--connect`: a chosen token goes only to the port you name. The variable is not sent to the
 default port either, but an invalid value is an error with no flag at all, and with `--connect` without a token flag. With
@@ -359,8 +362,8 @@ while an export runs (#2165, #2171, #2172):
   document is exactly as it was and the engine is free for the next call. An unknown, finished or
   malformed `requestId` is ignored, and so is a cancel of `initialize`. A call without checkpoints
   (every ordinary edit is over in milliseconds) runs to its end, but its reply is dropped all the
-  same. Against a running app (`--connect`) the server stops waiting and drops the connection, but
-  the app cannot be told to stop what it started.
+  same. Against a running app (`--connect`) the server stops waiting, but the app cannot be
+  told to stop what it started: the next call waits for the app's answer to the cancelled one, and is then sent.
 - **Progress.** A request with `_meta.progressToken` gets `notifications/progress`
   ([spec](https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/progress)) before
   its reply: the PDF writer reports "Writing page 2 of 5" with `progress` 2 and `total` 5, raster

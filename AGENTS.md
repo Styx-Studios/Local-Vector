@@ -181,12 +181,12 @@ tests, doctests, layers, and the `assets`, `brands` and `cursors` gates). One ta
 
 ## Running and looking at the app
 - The control channel's token file goes when `main` drops the channel (`control_server::Control`). Code that ends the
-  process elsewhere while the window runs closes it first (`control_server::Handle`), and nothing uses `eprintln!` or
-  `std::process::exit` once the channel is open. A process the app starts goes through `control_server::hide_token`.
+  process elsewhere while the window runs closes it first (`control_server::Handle`), and never calls
+  `std::process::exit` without closing it. Nothing uses `eprintln!` once the channel is open. A process the app starts goes through `control_server::hide_token`.
 - `cargo run --release -p localvector -- --control 7979 [file.vectorcraft]`. A port already
   taken stops the app: pick another one.
 - Drive it with JSON lines on `127.0.0.1:7979`. The first line of a connection is
-  `{"id":0,"method":"auth","params":{"token":"…"}}`, with the token of the file the app names on stderr
+  `{"id":0,"method":"auth","params":{"token":"…"}}`, with the token of the file the app names in its log
   (`docs/control-protocol.md`, Authentication); then `{"id":1,"method":"engine.execute","params":…}` and
   `{"id":2,"method":"ui.screenshot","params":{"path":"…"}}`. Methods:
   `crates/ui-egui/src/control.rs`.

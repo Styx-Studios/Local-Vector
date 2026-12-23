@@ -40,8 +40,21 @@ The token is the first of these that is there:
 3. a random one for this run, written to `control-<port>.token` in the user's own folder: `%USERPROFILE%\.localvector` on
    Windows, `$XDG_RUNTIME_DIR/localvector`, else `~/.cache/localvector`, elsewhere. The file is readable by the user only.
 
-The app prints where the token is, never the token. The file is removed when the app closes. It stays when the process is
+The app logs where the token is (on standard error and in `localvector.log`), never the token. The file is removed when the app closes. It stays when the process is
 killed or the session ends under it; the next run on that port replaces it. `--control-token` without a control port is an error.
+So is an option the app doesn't know: it stops before anything opens, since a mistyped `--automation-read-root` would
+leave the channel unconfined.
+
+A generated token lasts as long as the process that wrote it, so a client that keeps it must read the file again when
+the app has started again:
+
+- After a graphics failure at startup the app starts itself again with the same arguments, and with the variable. A chosen
+  token stays; a generated one is new.
+- After an update installs itself the app starts without the arguments it had: `--control`, `--control-token` and the
+  `--automation-*-root` flags are gone, and so is the token in `LOCALVECTOR_CONTROL_TOKEN`, which the app took out of its environment.
+  The channel comes back only where the new process still has `LOCALVECTOR_CONTROL_PORT`, with a generated token, and
+  confined only by the `LOCALVECTOR_AUTOMATION_*_ROOT` variables. Start the app yourself after an update to have
+  the channel as it was.
 
 `localvector-cli mcp --connect <port>` does the handshake itself ([MCP server](mcp.md#mcp---connect-port)). By hand:
 
