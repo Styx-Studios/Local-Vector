@@ -31,7 +31,7 @@ fn rejects_with_env(args: &[&str], env: &[(&str, &str)], message: &str) {
     };
     let out = child.wait_with_output().unwrap();
     assert!(!timed_out, "{args:?}: desktop started or did not exit promptly");
-    assert!(!out.status.success(), "{args:?}");
+    assert_eq!(out.status.code(), Some(2), "{args:?}");
     assert!(out.stdout.is_empty(), "{args:?}: {:?}", out.stdout);
     // Exact stderr excludes unrelated startup warnings or display errors that could otherwise
     // make a malformed invocation fail for an unrelated reason.

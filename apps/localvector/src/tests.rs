@@ -1,5 +1,11 @@
 use super::*;
 
+/// The copy of the app that tries the OpenGL driver does nothing else of `main`.
+#[test]
+fn main_answers_the_opengl_probe_first() {
+    assert_eq!(craft_platform::graphics::main_answers_first(include_str!("main.rs")), Ok(()));
+}
+
 fn ui_state_with_prefs(engine_prefs: serde_json::Value) -> localvector_ui_egui::UiState {
     localvector_ui_egui::UiState { engine_prefs, ..Default::default() }
 }

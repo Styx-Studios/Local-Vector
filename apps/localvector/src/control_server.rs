@@ -18,13 +18,13 @@
 
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, TcpListener};
 use std::process::Command;
 use std::sync::mpsc::{Receiver, channel, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use craft_mcp::control_auth::{AcceptLoop, AuthLimits, ChannelName, Gate, GateEvent, ServerToken, Token};
+use craft_mcp::control_auth::{AcceptLoop, AuthLimits, ChannelName, ControlStream, Gate, GateEvent, ServerToken, Token};
 use localvector_ui_egui::ControlRequest;
 use serde_json::{Value, json};
 
@@ -94,11 +94,12 @@ fn auth_limits() -> AuthLimits {
     AuthLimits { max_authenticated: MAX_CONNECTIONS, idle_timeout: Some(timeouts.idle), write_timeout: Some(timeouts.write), ..AuthLimits::default() }
 }
 
-/// The open channel: the accept loop and the run's token. Field order is drop order: the loop
-/// stops before the token file goes.
+/// The open channel: the run's token and the accept loop. Field order is drop order: the token file goes
+/// while the port is still this app's. The other way round, an app that takes the port in between writes its
+/// own token there, and this one would remove it.
 struct Open {
-    _accepting: AcceptLoop,
     _token: ServerToken,
+    _accepting: AcceptLoop,
 }
 
 /// The app's control channel, open or not. `main` keeps it: dropping it closes the channel, which
@@ -123,14 +124,17 @@ impl Handle {
         drop(open);
     }
 
-    /// Give the channel up to `command`, this app started again with the same arguments: the port
-    /// and the token file are let go, and the token's variable is handed on.
+    /// Give the channel up to `command`, this app started again with the same arguments by `start`: the
+    /// token's variable is handed on, and once the new app has started the token file and the port are let
+    /// go (it waits for them, see `open_control`). When it can't be started the channel stays as it is.
     #[cfg(feature = "wgpu")]
-    pub fn hand_over(&self, command: &mut Command) {
-        self.close();
+    pub fn hand_over(&self, command: &mut Command, start: impl FnOnce(&mut Command) -> std::io::Result<()>) -> std::io::Result<()> {
         if let (Some(value), Ok(name)) = (&self.variable, channel_name()) {
             command.env(name.env_var(), value);
         }
+        start(command)?;
+        self.close();
+        Ok(())
     }
 }
 
@@ -206,7 +210,7 @@ impl Control {
             Some(file) => log::info!("control token in {}", file.display()),
             None => log::info!("control token chosen with --control-token or LOCALVECTOR_CONTROL_TOKEN"),
         }
-        *self.0.open.lock().unwrap_or_else(PoisonError::into_inner) = Some(Open { _accepting: accepting, _token: token });
+        *self.0.open.lock().unwrap_or_else(PoisonError::into_inner) = Some(Open { _token: token, _accepting: accepting });
         Ok(Requests { requests, ui })
     }
 }
@@ -292,8 +296,8 @@ fn keep_answering() {
 /// the token.
 fn serve_socket(
     gate: &Gate,
-    reader: BufReader<TcpStream>,
-    writer: TcpStream,
+    reader: BufReader<ControlStream>,
+    writer: ControlStream,
     timeouts: ConnectionTimeouts,
     handle: impl FnMut(String, Value) -> Option<Value>,
 ) {

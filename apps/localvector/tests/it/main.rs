@@ -19,3 +19,5 @@ fn program() -> std::process::Command {
 mod automation_args;
 mod control_channel;
 mod help;
+#[cfg(windows)]
+mod opengl_probe;

@@ -489,9 +489,9 @@ fn windows_never_loads_vulkan_drivers_unless_asked() {
 #[test]
 fn windows_lists_opengl_once_a_start_leaves_an_adapter_out() {
     let crashed = LeftOut { adapters: vec!["Dx12:8086:3ea0".into()], ..LeftOut::default() };
-    assert!(windows_opengl(&crashed), "#2243: the next start can fall back to OpenGL");
+    assert_eq!(windows_opengl(&crashed), OpenGl::Listed, "#2243: the next start can fall back to OpenGL");
     let listing = LeftOut { opengl_only: true, ..LeftOut::default() };
-    assert!(windows_opengl(&listing));
+    assert_eq!(windows_opengl(&listing), OpenGl::Listed);
     assert_eq!(listing.backends(backends(Backends::all(), false, true)), Backends::GL);
 }
 
@@ -505,14 +505,15 @@ fn windows_lists_opengl_without_a_dx12_gpu_or_with_an_adapter_named() {
         asked.set(true);
         found
     };
-    assert!(!opengl_needed(&start, false, false, || hardware(true)), "a DX12 GPU: DX12 alone (#4150)");
+    assert_eq!(opengl_needed(&start, false, false, || hardware(true)), OpenGl::Out, "a DX12 GPU: DX12 alone (#4150)");
     assert!(asked.replace(false));
-    assert!(opengl_needed(&start, false, false, || hardware(false)), "WARP alone: the GPU draws through OpenGL, not the CPU");
-    assert!(opengl_needed(&start, false, true, || hardware(true)), "a named adapter may be an OpenGL one");
-    assert!(opengl_needed(&start, true, false, || hardware(true)), "a restart left an adapter out");
+    let warp = opengl_needed(&start, false, false, || hardware(false));
+    assert_eq!(warp, OpenGl::TriedFirst, "WARP alone: the GPU draws through OpenGL, not the CPU, once a copy of the app loaded its driver");
+    assert_eq!(opengl_needed(&start, false, true, || hardware(true)), OpenGl::Listed, "a named adapter may be an OpenGL one");
+    assert_eq!(opengl_needed(&start, true, false, || hardware(true)), OpenGl::Listed, "a restart left an adapter out");
     let listing = LeftOut { opengl_only: true, ..LeftOut::default() };
     asked.set(false);
-    assert!(opengl_needed(&listing, false, false, || hardware(true)));
+    assert_eq!(opengl_needed(&listing, false, false, || hardware(true)), OpenGl::Listed);
     assert!(!asked.get(), "DX12 isn't listed once OpenGL must be");
     assert!(any_hardware(&[DeviceType::Cpu, DeviceType::IntegratedGpu]));
     assert!(any_hardware(&[DeviceType::VirtualGpu]));
@@ -596,16 +597,29 @@ fn only_a_graphics_failure_while_starting_up_restarts_without_the_adapter() {
 #[test]
 fn a_normal_exit_or_another_failure_does_not_restart() {
     let startup = Startup::default();
-    assert_eq!(finish(Ok(Ok(())), &startup), Ok(()));
+    assert_eq!(finish(Ok(Ok(())), &startup, false), Ok(()));
+    let none = || eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::CustomNativeAdapterSelectionError("no graphics adapter can show the window".into()));
     // No adapter was picked (none can show the window): the error is returned, nothing restarts.
-    let none = eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::CustomNativeAdapterSelectionError("no graphics adapter can show the window".into()));
-    assert_eq!(
-        finish(Ok(Err(none)), &startup),
-        Err(format!("WGPU error: Adapter selection failed: no graphics adapter can show the window ({HELP})"))
-    );
-    let _ = startup.adapter.set("Vulkan:1002:164e".into());
+    let failed = finish(Ok(Err(none())), &startup, false).unwrap_err();
+    assert_eq!(failed.why, format!("WGPU error: Adapter selection failed: no graphics adapter can show the window ({HELP})"));
+    assert!(matches!(failed.cause, Cause::Graphics { .. }) && failed.starting && !failed.told, "{failed:?}");
+    startup.picked("Vulkan:1002:164e", "Radeon", true);
+    // The suite's start already tried what else there is.
+    let failed = finish(Ok(Err(none())), &startup, true).unwrap_err();
+    assert!(failed.told && failed.why.contains("no graphics adapter can show the window") && !failed.why.contains("starting again"), "{failed:?}");
     GRAPHICS_PANIC.store(false, Ordering::Relaxed);
-    assert_eq!(finish(Err("a bug".into()), &startup), Err("a bug".into()));
+    let failed = finish(Err("a bug".into()), &startup, false).unwrap_err();
+    assert_eq!(failed, Failed { why: "a bug".into(), cause: Cause::Other, starting: true, told: false });
+}
+
+/// The suite's start may open the window twice: what hangs or fails then is the adapter of the second.
+#[test]
+fn the_adapter_picked_last_is_the_one_left_out() {
+    let startup = Startup::default();
+    assert_eq!(startup.picked_adapter(), None);
+    startup.picked("Gl:8086:3ea0", "Intel", false);
+    startup.picked("Dx12:1414:008c", "Microsoft Basic Render Driver", true);
+    assert_eq!(startup.picked_adapter().as_deref(), Some("Dx12:1414:008c"));
 }
 
 /// A log folder of its own for each test, and the guard that keeps other tests from starting a

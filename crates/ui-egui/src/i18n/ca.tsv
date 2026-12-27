@@ -6226,3 +6226,14 @@ breakText	Glyphs	Glifs
 	Theme	Tema
 	Search commands	Cerca ordres
 	No matching commands	Cap ordre coincident
+
+# The message for a window that never opened (`craft_platform::graphics::FailureText`)
+	{app} could not start	{app} no s'ha pogut iniciar
+	{app} did not open: none of the graphics drivers of this computer could draw its window.	{app} no s'ha obert: cap dels controladors gràfics d'aquest ordinador no ha pogut dibuixar-ne la finestra.
+	{app} did not open: the chosen graphics could not draw its window.	{app} no s'ha obert: els gràfics triats no n'han pogut dibuixar la finestra.
+	What was tried:	Què s'ha provat:
+	Updating the video driver, from the maker of the graphics card or through Windows Update, usually solves this.	Actualitzar el controlador de vídeo, des del fabricant de la targeta gràfica o amb Windows Update, sol resoldre-ho.
+	Updating the system usually solves this: the video driver comes with it.	Actualitzar el sistema sol resoldre-ho: el controlador de vídeo hi ve inclòs.
+	To choose the graphics by hand, set the environment variable WGPU_BACKEND to one of {backends} and open {app} again.	Per triar els gràfics manualment, definiu la variable d'entorn WGPU_BACKEND amb un d'aquests valors: {backends}, i torneu a obrir {app}.
+	The environment variable WGPU_BACKEND chose these graphics, so nothing else was tried. Remove it and open {app} again.	La variable d'entorn WGPU_BACKEND ha triat aquests gràfics, de manera que no s'ha provat res més. Suprimiu-la i torneu a obrir {app}.
+	The details are in this file:	Els detalls són en aquest fitxer:

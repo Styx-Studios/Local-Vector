@@ -15,7 +15,6 @@ use craft_mcp::control_auth::testing::TestTokenDir;
 use craft_mcp::control_auth::{AcceptLoop, AuthLimits, ChannelName, Gate, Token};
 use serde_json::{Value, json};
 
-const BIN: &str = env!("CARGO_BIN_EXE_localvector-cli");
 const CHOSEN: &str = "a-token-the-user-chose-0123456789";
 
 fn channel() -> ChannelName {

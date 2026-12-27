@@ -5,7 +5,36 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use craft_mcp::control_auth::{TOKEN_FILE_FLAG, Token, take_token_flag};
+use craft_mcp::control_auth::{TOKEN_FILE_FLAG, Token, option_name, take_token_flag};
+
+/// The arguments, split at the first `--`: what follows it is files, whatever their names.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct CommandLine {
+    /// Options, their values and files.
+    pub args: Vec<String>,
+    /// The files after `--`.
+    pub files: Vec<String>,
+    /// An argument was not Unicode, and is here with replacement characters: a name the file system took
+    /// and this app's text can't hold. It names no file to hand to another launch; opening it says so.
+    pub renamed: bool,
+}
+
+impl CommandLine {
+    /// The program's arguments, without its name. Never panics, as `std::env::args` does with a name that
+    /// is not Unicode, which "Open with" may pass.
+    pub fn new(args: impl IntoIterator<Item = OsString>) -> Self {
+        let mut renamed = false;
+        let mut args = args.into_iter().map(|a| {
+            a.into_string().unwrap_or_else(|a| {
+                renamed = true;
+                a.to_string_lossy().into_owned()
+            })
+        });
+        let options = args.by_ref().take_while(|a| a != "--").collect();
+        let files = args.collect();
+        Self { args: options, files, renamed }
+    }
+}
 
 pub struct AutomationArgs {
     pub read_roots: Vec<PathBuf>,
@@ -95,11 +124,6 @@ pub fn split_token(args: Vec<String>) -> (Result<Option<Token>, String>, Vec<Str
         Ok((token, rest)) => (Ok(token), rest),
         Err(e) => (Err(e), args),
     }
-}
-
-/// An argument as a message names it: up to its first `=`. What follows may be a mistyped token.
-fn option_name(arg: &str) -> &str {
-    arg.split_once('=').map_or(arg, |(name, _)| name)
 }
 
 /// The name of `arg` when it is an option (`--…`) nobody took, rather than a file to open: one that
@@ -243,6 +267,42 @@ mod tests {
         {
             use std::os::unix::ffi::OsStringExt;
             assert_eq!(env_control_port(Some(OsString::from_vec(vec![0x39, 0xff]))), Err(need.into()));
+        }
+    }
+
+    #[test]
+    fn what_follows_two_dashes_is_files() {
+        let line = |args: &[&str]| CommandLine::new(args.iter().map(OsString::from));
+        let split = line(&["--new-instance", "a.svg", "--", "--help", "--", "b.svg"]);
+        assert_eq!(split.args, ["--new-instance", "a.svg"]);
+        assert_eq!(split.files, ["--help", "--", "b.svg"]);
+        assert!(!split.renamed);
+        assert_eq!(line(&["a.svg"]).args, ["a.svg"]);
+        // An option before it has no value: its own error, not a folder named `--`.
+        let split = line(&["--automation-read-root", "--", "a.svg"]);
+        let mut args = split.args.into_iter();
+        let flag = args.next().unwrap();
+        assert!(AutomationArgs::new(None, None).consume(&flag, &mut args).unwrap_err().contains("needs a folder"));
+    }
+
+    /// "Open with" hands over whatever name the file system took.
+    #[test]
+    fn a_name_that_is_not_unicode_is_kept_and_marked() {
+        #[cfg(windows)]
+        let name = {
+            use std::os::windows::ffi::OsStringExt as _;
+            OsString::from_wide(&[0x61, 0xD800, 0x2E, 0x73])
+        };
+        #[cfg(not(windows))]
+        let name = {
+            use std::os::unix::ffi::OsStringExt as _;
+            OsString::from_vec(vec![0x61, 0xFF, 0x2E, 0x73])
+        };
+        for args in [vec![name.clone()], vec!["--".into(), name]] {
+            let line = CommandLine::new(args);
+            assert!(line.renamed, "{line:?}");
+            assert_eq!(line.args.len() + line.files.len(), 1);
+            assert!(line.args.iter().chain(&line.files).all(|f| f.starts_with('a') && f.contains('\u{FFFD}')), "{line:?}");
         }
     }
 

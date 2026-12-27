@@ -1,8 +1,9 @@
 //! Absolute transport budgets, independent of the time spent executing a request.
 
 use std::io::{self, BufReader, Read, Write};
-use std::net::TcpStream;
 use std::time::{Duration, Instant};
+
+use craft_mcp::control_auth::ControlStream;
 
 fn deadline(budget: Duration) -> io::Result<Instant> {
     Instant::now().checked_add(budget).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "control transport deadline out of range"))
@@ -17,7 +18,7 @@ fn remaining(until: Option<Instant>) -> io::Result<Duration> {
 
 pub(super) struct DeadlineReader {
     /// As the gate hands it over: it may already hold what the client sent along with its token.
-    stream: BufReader<TcpStream>,
+    stream: BufReader<ControlStream>,
     idle: Duration,
     line: Duration,
     until: Option<Instant>,
@@ -25,7 +26,7 @@ pub(super) struct DeadlineReader {
 }
 
 impl DeadlineReader {
-    pub(super) fn new(stream: BufReader<TcpStream>, idle: Duration, line: Duration) -> Self {
+    pub(super) fn new(stream: BufReader<ControlStream>, idle: Duration, line: Duration) -> Self {
         Self { stream, idle, line, until: None, waiting_for_first_byte: false }
     }
 
@@ -37,7 +38,7 @@ impl DeadlineReader {
         Ok(())
     }
 
-    pub(super) fn into_inner(self) -> BufReader<TcpStream> {
+    pub(super) fn into_inner(self) -> BufReader<ControlStream> {
         self.stream
     }
 }
@@ -58,13 +59,13 @@ impl Read for DeadlineReader {
 }
 
 pub(super) struct DeadlineWriter {
-    stream: TcpStream,
+    stream: ControlStream,
     budget: Duration,
     until: Option<Instant>,
 }
 
 impl DeadlineWriter {
-    pub(super) fn new(stream: TcpStream, budget: Duration) -> Self {
+    pub(super) fn new(stream: ControlStream, budget: Duration) -> Self {
         Self { stream, budget, until: None }
     }
 
@@ -73,7 +74,7 @@ impl DeadlineWriter {
         Ok(())
     }
 
-    pub(super) fn into_inner(self) -> TcpStream {
+    pub(super) fn into_inner(self) -> ControlStream {
         self.stream
     }
 }

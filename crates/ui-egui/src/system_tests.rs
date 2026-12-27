@@ -74,6 +74,24 @@ fn only_main_connects_the_updater() {
     assert_eq!(confined, 1, "an updater without its own paths takes the window lock in the user's folders");
 }
 
+/// In both programs the token's variable is out of the environment before a thread, a font scan, the update
+/// helper or another program could see it. Nothing fails by itself when it stays: this is the check.
+#[test]
+fn the_control_token_leaves_the_environment_before_anything_starts() {
+    let all = sources();
+    for path in ["apps/localvector/src/main.rs", "apps/localvector-cli/src/main.rs"] {
+        let source = all.iter().find(|s| s.path == path).unwrap();
+        let main = source.text.split_once("\nfn main() ").unwrap().1.split("\n}\n").next().unwrap();
+        let code: Vec<&str> = main.lines().map(str::trim).filter(|l| !l.starts_with("//")).collect();
+        let first = |what: &str| code.iter().position(|l| l.contains(what));
+        let removed = first("std::env::remove_var(name.env_var());").unwrap_or_else(|| panic!("{path}: the variable stays"));
+        assert!(first("std::env::var_os(name.env_var())").is_some_and(|read| read < removed), "{path}: the value is kept for the channel");
+        for later in ["std::thread", "std::process::Command", "::install(", "install_fonts(", "self_update::", "args_os()", "log::"] {
+            assert!(first(later).is_none_or(|at| at > removed), "{path}: `{later}` comes before the variable is removed");
+        }
+    }
+}
+
 #[test]
 fn the_programs_are_started_without_the_users_settings() {
     let all = sources();

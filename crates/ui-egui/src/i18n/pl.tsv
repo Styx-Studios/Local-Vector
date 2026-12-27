@@ -6095,3 +6095,14 @@ breakText	Glyphs	Glify
 	Theme	Motyw
 	Search commands	Szukaj poleceń
 	No matching commands	Brak pasujących poleceń
+
+# The message for a window that never opened (`craft_platform::graphics::FailureText`)
+	{app} could not start	Nie można uruchomić {app}
+	{app} did not open: none of the graphics drivers of this computer could draw its window.	{app} nie otworzył się: żaden ze sterowników graficznych tego komputera nie zdołał narysować jego okna.
+	{app} did not open: the chosen graphics could not draw its window.	{app} nie otworzył się: wybrana grafika nie zdołała narysować jego okna.
+	What was tried:	Co wypróbowano:
+	Updating the video driver, from the maker of the graphics card or through Windows Update, usually solves this.	Zwykle pomaga aktualizacja sterownika graficznego, od producenta karty graficznej lub przez Windows Update.
+	Updating the system usually solves this: the video driver comes with it.	Zwykle pomaga aktualizacja systemu: sterownik graficzny jest jego częścią.
+	To choose the graphics by hand, set the environment variable WGPU_BACKEND to one of {backends} and open {app} again.	Aby wybrać grafikę ręcznie, ustaw zmienną środowiskową WGPU_BACKEND na jedną z wartości {backends} i otwórz {app} ponownie.
+	The environment variable WGPU_BACKEND chose these graphics, so nothing else was tried. Remove it and open {app} again.	Tę grafikę wybrała zmienna środowiskowa WGPU_BACKEND, więc nie próbowano niczego innego. Usuń ją i otwórz {app} ponownie.
+	The details are in this file:	Szczegóły są w tym pliku:

@@ -1,7 +1,7 @@
 //! Local Vector desktop app.
 //!
 //! Usage: `localvector [--control <port> [--control-token <token>] [--automation-read-root <dir>]... [--automation-write-root <dir>]...]
-//! [--in-window-menus] [--new-instance] [files…]`, `localvector --version`, `localvector --help` (or `-h`)
+//! [--in-window-menus] [--new-instance] [--] [files…]`, `localvector --version`, `localvector --help` (or `-h`)
 //!
 //! Files given while Local Vector already runs open in that window, unless `--new-instance` is given
 //! (Windows and Linux; `single_instance`).
@@ -53,6 +53,7 @@ mod prefs_dir;
 mod printing;
 #[cfg(not(target_os = "macos"))]
 mod single_instance;
+mod startup_failure;
 #[cfg(windows)]
 mod system_fonts;
 mod tablet;
@@ -143,7 +144,8 @@ Options:
   --version                     Print the version and exit
   -h, --help                     Print this help and exit
 
-An option that isn't listed here stops the app. A file whose name starts with -- is given as ./--name.
+An option that isn't listed here stops the app, with exit code 2. A file whose name starts with -- is
+given after a -- of its own (localvector -- --name), or as ./--name.
 
 Without a window (converting, scripting, the MCP server), use localvector-cli:
   localvector-cli --help
@@ -165,38 +167,51 @@ fn open_control(
     control.open(port, token, patience).map(Some)
 }
 
-/// Opens the log file, next to the preferences. Runs without preferences (agents' test runs) log to
-/// standard error only, so they don't rotate away the user's own logs.
-fn open_log(logger: Option<&logging::AppLogger>) {
-    let Some(logger) = logger else { return };
-    match log_dir().filter(|_| prefs_enabled()) {
-        Some(dir) => match logger.attach_dir(&dir) {
-            Ok(path) => log::info!("Local Vector {}, log file {}", env!("CARGO_PKG_VERSION"), path.display()),
-            // Standard error only by now (`attach_dir` gave up on the file); unlike `eprintln!`, never panics.
-            Err(e) => log::warn!("no log file: {e}"),
-        },
-        None => logger.no_file(),
+/// Opens the log file, next to the preferences; its path. Runs without preferences (agents' test runs) log
+/// to standard error only, so they don't rotate away the user's own logs.
+fn open_log(logger: Option<&logging::AppLogger>) -> Option<std::path::PathBuf> {
+    let logger = logger?;
+    let Some(dir) = log_dir().filter(|_| prefs_enabled()) else {
+        logger.no_file();
+        return None;
+    };
+    match logger.attach_dir(&dir) {
+        Ok(path) => {
+            log::info!("Local Vector {}, log file {}", env!("CARGO_PKG_VERSION"), path.display());
+            Some(path)
+        }
+        // Standard error only by now (`attach_dir` gave up on the file); unlike `eprintln!`, never panics.
+        Err(e) => {
+            log::warn!("no log file: {e}");
+            None
+        }
     }
 }
 
-/// The app doesn't start: `why` once on standard error and once in the log file, all there is of it
-/// for a Windows build started without a terminal.
-fn refuse_start(logger: Option<&logging::AppLogger>, why: &str) -> std::process::ExitCode {
-    if let Some(logger) = logger {
-        logger.error_in_file(why);
-    }
-    eprintln!("localvector: {why}");
-    std::process::ExitCode::FAILURE
+/// The exit code of a command line the app doesn't take, apart from any failure of the app itself.
+const BAD_USAGE: u8 = 2;
+
+/// The app doesn't start: `why`, on standard error alone. No log file is opened for it: that would rotate
+/// away the log of a window that is open. Whoever gives a wrong option, or asks for a control channel, is
+/// at a terminal or is a program, and reads standard error.
+fn refuse_start(why: &str, code: u8) -> std::process::ExitCode {
+    // Not `eprintln!`, which panics when standard error is a closed pipe: nobody is left to tell then.
+    let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("localvector: {why}\n").as_bytes());
+    std::process::ExitCode::from(code)
 }
 
 fn main() -> std::process::ExitCode {
-    // The control token's variable leaves the environment first thing, in every mode, so no process
+    // Windows: a copy of this program started to try the OpenGL driver does only that, and ends here.
+    let opengl = craft_platform::graphics::answer_opengl_probe();
+    // The control token's variable leaves the environment before anything else, in every mode, so no process
     // the app starts (the file manager, the browser, the update helper) inherits it.
     let token_variable = match control_server::channel_name() {
         Ok(name) => {
             let value = std::env::var_os(name.env_var());
-            // SAFETY: this is the first statement of `main`: no thread of this program exists yet and
-            // no static of it starts one, so nothing else reads or writes the environment.
+            // SAFETY: the only call before this one, `answer_opengl_probe`, starts a thread in the copy of the
+            // app that tries the OpenGL driver, and there it never returns; in this process it only read the
+            // arguments and the environment. So no thread of this program exists yet and no static of it
+            // starts one: nothing else reads or writes the environment.
             #[allow(unsafe_code, reason = "removing the token's variable before any thread exists")]
             unsafe {
                 std::env::remove_var(name.env_var());
@@ -224,16 +239,14 @@ fn main() -> std::process::ExitCode {
     let mut unknown: Option<String> = None;
     let mut in_window_menus = std::env::var_os("LOCALVECTOR_IN_WINDOW_MENUS").is_some_and(|v| !v.is_empty() && v != "0");
     let mut new_instance = false;
-    let (control_token, args) = automation_args::split_token(std::env::args().skip(1).collect());
+    let line = automation_args::CommandLine::new(std::env::args_os().skip(1));
+    let (control_token, args) = automation_args::split_token(line.args);
     let mut args = args.into_iter();
     while let Some(a) = args.next() {
         match roots_args.consume(&a, &mut args).and_then(|root| if root { Ok(true) } else { control.consume(&a, &mut args) }) {
             Ok(true) => continue,
             Ok(false) => {}
-            Err(e) => {
-                eprintln!("localvector: {e}");
-                return std::process::ExitCode::FAILURE;
-            }
+            Err(e) => return refuse_start(&e, BAD_USAGE),
         }
         match a.as_str() {
             "--in-window-menus" => in_window_menus = true,
@@ -261,25 +274,22 @@ fn main() -> std::process::ExitCode {
     // After the whole list, so `--help` and `--version` win; before anything is opened, or handed to a
     // window that is already open.
     if let Some(why) = unknown {
-        let logger = logging::install();
-        open_log(logger);
-        return refuse_start(logger, &why);
+        return refuse_start(&why, BAD_USAGE);
     }
+    files.extend(line.files);
     let automation_args::AutomationArgs { read_roots, write_roots, .. } = roots_args;
     // After the arguments: `--control` and `--version` win over a bad environment value.
     let channel = match automation_args::control_channel(control.port, std::env::var_os("LOCALVECTOR_CONTROL_PORT"), control_token) {
         Ok(channel) => channel,
-        Err(e) => {
-            eprintln!("localvector: {e}");
-            return std::process::ExitCode::FAILURE;
-        }
+        Err(e) => return refuse_start(&e, BAD_USAGE),
     };
     // Before desktop services, so every start-up warning is recorded (`logging`).
     let logger = logging::install();
     // Files opened from the file manager while Local Vector runs open in its window (#4892). Before
-    // the log file is attached: a launch that hands its files over leaves the running app's log be.
+    // the log file is attached: a launch that hands its files over leaves the running app's log be. A name
+    // that isn't Unicode can't be handed over: this launch opens it, and says why it couldn't.
     #[cfg(not(target_os = "macos"))]
-    let instance = match single_instance::start(channel.is_some(), new_instance, &files) {
+    let instance = match single_instance::start(channel.is_some(), new_instance || line.renamed, &files) {
         single_instance::Start::Forwarded => return std::process::ExitCode::SUCCESS,
         single_instance::Start::Running(primary) => primary,
     };
@@ -296,10 +306,6 @@ fn main() -> std::process::ExitCode {
     mac_fonts::install();
     // Local Vector's own Fonts folder, which text.addFontFiles copies fonts into.
     prefs_dir::install_fonts();
-    // The log file lives in the settings directory, next to the preferences; opened after the
-    // arguments, so `--version` leaves no file behind. Records logged until now are written to it
-    // first.
-    open_log(logger);
     // The roots confine the control channel: a bad one keeps the app from starting rather than
     // leaving agents unconfined. Without a control port there is nothing to confine.
     let roots = if channel.is_none() {
@@ -312,7 +318,7 @@ fn main() -> std::process::ExitCode {
         let write: Vec<&std::path::Path> = write_roots.iter().map(std::path::PathBuf::as_path).collect();
         match AutomationRoots::new(&read, &write) {
             Ok(roots) => roots,
-            Err(e) => return refuse_start(logger, &e),
+            Err(e) => return refuse_start(&e, 1),
         }
     };
     // Before the window, so that a taken port or a token that can't be set up stops the app here, with
@@ -321,9 +327,13 @@ fn main() -> std::process::ExitCode {
     let control = control_server::Control::new(token_variable);
     let requests = match open_control(&control, channel) {
         Ok(requests) => requests,
-        Err(e) => return refuse_start(logger, &e),
+        Err(e) => return refuse_start(&e, 1),
     };
     let control_handle = control.handle();
+    // The log file lives in the settings directory, next to the preferences; opened once nothing but the
+    // window can stop the start, since opening it rotates the logs. Records logged until now are written to
+    // it first.
+    let audience = startup_failure::Audience { log: open_log(logger), automated: requests.is_some() };
     let saved = read_prefs();
     let saved_window = saved.as_ref().and_then(|ui| ui.window);
     #[cfg(feature = "wgpu")]
@@ -350,7 +360,7 @@ fn main() -> std::process::ExitCode {
         log::info!("graphics processor chosen by the user ({power:?}): which GPU drives the display isn't considered");
     }
     #[cfg(feature = "wgpu")]
-    let startup = std::sync::Arc::new(gpu::Startup::with_control(control.handle()));
+    let startup = std::sync::Arc::new(gpu::Startup::new(control.handle(), audience.clone()));
     // A driver that crashes the process while the window starts leaves this start recorded in the
     // log folder; the next start leaves that adapter out (#2243). Runs without preferences, which
     // write no log file, don't record their starts.
@@ -399,6 +409,9 @@ fn main() -> std::process::ExitCode {
         }));
         options
     };
+    // Whether the suite's start opens the window (`gpu::OpenGl::TriedFirst`).
+    #[cfg(feature = "wgpu")]
+    let mut tried_first = false;
     #[cfg(feature = "wgpu")]
     let options = {
         let mut options = options;
@@ -414,8 +427,10 @@ fn main() -> std::process::ExitCode {
             create.instance_descriptor.flags =
                 (eframe::wgpu::InstanceFlags::from_build_config() - eframe::wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL).with_env();
             let env_set = std::env::var_os("WGPU_BACKEND").is_some();
-            let opengl = cfg!(windows) && !env_set && gpu::windows_opengl(&left_out);
-            create.instance_descriptor.backends = left_out.backends(gpu::backends(create.instance_descriptor.backends, env_set, opengl));
+            let windows_opengl = if cfg!(windows) && !env_set { gpu::windows_opengl(&left_out) } else { gpu::OpenGl::Out };
+            tried_first = windows_opengl == gpu::OpenGl::TriedFirst;
+            let listed = windows_opengl != gpu::OpenGl::Out;
+            create.instance_descriptor.backends = left_out.backends(gpu::backends(create.instance_descriptor.backends, env_set, listed));
             // DX12 shaders compile with FXC, part of Windows: wgpu's default loads whichever
             // dxcompiler.dll the search path finds, and one without its dxil.dll fails every shader,
             // losing the device before the first frame (#1194). `WGPU_DX12_COMPILER` picks another.
@@ -444,6 +459,9 @@ fn main() -> std::process::ExitCode {
     open_documents::install();
     #[cfg(feature = "wgpu")]
     let created = startup.clone();
+    // Linux opens the window through `linux_stylus`, where there is no driver to try first.
+    #[cfg(any(target_os = "linux", not(feature = "wgpu")))]
+    let _ = opengl;
     // A panic that ends the window (egui-wgpu's own, #502) is caught here: never a crash.
     let run = |options: eframe::NativeOptions, app_creator: eframe::AppCreator<'_>| {
         #[cfg(target_os = "linux")]
@@ -452,6 +470,17 @@ fn main() -> std::process::ExitCode {
         }
         #[cfg(not(target_os = "linux"))]
         {
+            // Only on Windows, on a computer without a Direct3D 12 GPU: OpenGL's driver is loaded in a copy
+            // of the app first, and what is left is tried in turn. It tells the person when nothing opens.
+            #[cfg(feature = "wgpu")]
+            if tried_first {
+                return craft_platform::graphics::Launch::new("Local Vector")
+                    .automated(audience.automated)
+                    .record_in(audience.log.as_deref().map(|log| log.with_file_name("graphics.log")))
+                    .failure_text(startup_failure::text())
+                    .probe_opengl(opengl)
+                    .run(options, app_creator);
+            }
             eframe::run_native("Local Vector", options, app_creator)
         }
     };
@@ -588,13 +617,24 @@ fn main() -> std::process::ExitCode {
     // app again on the same port.
     drop(control);
     #[cfg(feature = "wgpu")]
-    let outcome = gpu::finish(outcome, &startup);
+    match gpu::finish(outcome, &startup, tried_first) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(failed) => {
+            log::error!("Local Vector stopped: {}", failed.why);
+            // The window that closes under the person needs no box to say that it did; one that never came
+            // does, unless the suite's start already said it.
+            if failed.starting && !failed.told {
+                audience.tell(failed.cause, &failed.why);
+            }
+            std::process::ExitCode::FAILURE
+        }
+    }
     #[cfg(not(feature = "wgpu"))]
-    let outcome = outcome.and_then(|r| r.map_err(|e| e.to_string()));
-    match outcome {
+    match outcome.and_then(|r| r.map_err(|e| e.to_string())) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
             log::error!("Local Vector stopped: {e}");
+            audience.tell(startup_failure::Cause::Other, &e);
             std::process::ExitCode::FAILURE
         }
     }

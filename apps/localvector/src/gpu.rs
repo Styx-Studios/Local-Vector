@@ -60,6 +60,7 @@ use eframe::egui_wgpu::NativeAdapterSelectorMethod;
 use eframe::wgpu::{self, Backend, Backends, DeviceType, PowerPreference};
 
 use super::control_server::Handle;
+use super::startup_failure::{Audience, Cause};
 
 /// The adapters a restart leaves out, those the window failed on, as comma-separated [`key`]s
 /// (`Vulkan:1002:164e`, `Metal:Intel Iris Pro Graphics`). Set by the app itself when it starts
@@ -141,21 +142,41 @@ pub fn backends(default: Backends, env_set: bool, opengl: bool) -> Backends {
     }
 }
 
+/// What a Windows start does about OpenGL ([`windows_opengl`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenGl {
+    /// Direct3D 12 alone: no OpenGL driver is loaded.
+    Out,
+    /// Listed beside Direct3D 12, for what this app knows and the suite's start doesn't: an adapter left
+    /// out, or named.
+    Listed,
+    /// Direct3D 12 has no GPU, and nothing else asks for OpenGL. The suite's start
+    /// (`craft_platform::graphics::Launch`) opens the window then: it loads the driver in a copy of the app
+    /// first, where one that faults ends the copy and not the app, and goes on with WARP without it.
+    TriedFirst,
+}
+
 /// Whether a Windows start lists OpenGL's adapters beside Direct3D 12's: only when it leaves an
 /// adapter out (an earlier start crashed on it, or a restart failed on it), when
 /// `WGPU_ADAPTER_NAME` names one (it may be an OpenGL adapter), or when DX12 lists no hardware
-/// adapter (Windows 7, or a GPU without a DX12 driver, which then draws through OpenGL as before
+/// adapter (a GPU without a DX12 driver, which then draws through OpenGL as before
 /// rather than on the CPU with WARP). wgpu's OpenGL backend keeps a hidden window on a thread that
 /// pumps no messages, and Windows waits on it when the input language changes, so the whole app
 /// hung on a switch to another keyboard layout (#4150, gfx-rs/wgpu#10504), even drawing with DX12.
-pub fn windows_opengl(left_out: &LeftOut) -> bool {
+pub fn windows_opengl(left_out: &LeftOut) -> OpenGl {
     opengl_needed(left_out, !skipped().is_empty(), std::env::var_os(NAME_ENV).is_some(), dx12_lists_hardware)
 }
 
 /// [`windows_opengl`], with a restart leaving adapters out (`skipping`) and an adapter named
 /// (`named`): `dx12_hardware` is asked only when nothing else decides.
-fn opengl_needed(left_out: &LeftOut, skipping: bool, named: bool, dx12_hardware: impl FnOnce() -> bool) -> bool {
-    left_out.opengl_only || !left_out.adapters.is_empty() || skipping || named || !dx12_hardware()
+fn opengl_needed(left_out: &LeftOut, skipping: bool, named: bool, dx12_hardware: impl FnOnce() -> bool) -> OpenGl {
+    if left_out.opengl_only || !left_out.adapters.is_empty() || skipping || named {
+        OpenGl::Listed
+    } else if dx12_hardware() {
+        OpenGl::Out
+    } else {
+        OpenGl::TriedFirst
+    }
 }
 
 /// Whether Direct3D 12 lists a hardware adapter; WARP, its software one, doesn't count. A driver
@@ -645,8 +666,8 @@ fn preference_name(pref: Option<&str>) -> &'static str {
 /// What the window's start-up leaves for [`finish`].
 #[derive(Default)]
 pub struct Startup {
-    /// The key of the adapter [`selector`] picked.
-    adapter: OnceLock<String>,
+    /// The key of the adapter [`selector`] picked last: the suite's start may open the window twice.
+    adapter: Mutex<Option<String>>,
     /// The UI's context, which counts the frames run.
     ui: OnceLock<egui::Context>,
     /// When the app was created, the files named at the start opened: the first frame is due.
@@ -655,12 +676,19 @@ pub struct Startup {
     start: Mutex<Option<StartFile>>,
     /// The control channel, which a new start takes over ([`restart`]).
     control: Handle,
+    /// Who hears of a start that failed with nothing left to try.
+    audience: Audience,
 }
 
 impl Startup {
-    /// A start whose control channel is `control`.
-    pub fn with_control(control: Handle) -> Self {
-        Self { control, ..Self::default() }
+    /// A start whose control channel is `control`, and whose failure `audience` hears of.
+    pub fn new(control: Handle, audience: Audience) -> Self {
+        Self { control, audience, ..Self::default() }
+    }
+
+    /// The key of the adapter the window was opened on, if any was picked.
+    fn picked_adapter(&self) -> Option<String> {
+        self.adapter.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// The app was created on `ctx`.
@@ -719,8 +747,7 @@ impl Startup {
     /// [`selector`] picked the adapter with this [`key`] and name; `native` when the listing found
     /// an adapter of a backend other than OpenGL.
     fn picked(&self, key: &str, name: &str, native: bool) {
-        // Set once; eframe picks the adapter once.
-        let _ = self.adapter.set(key.to_string());
+        *self.adapter.lock().unwrap_or_else(PoisonError::into_inner) = Some(key.to_string());
         self.update(|r| r.picked(key, name, native), false);
     }
 
@@ -795,7 +822,8 @@ pub fn watch_first_frame(startup: Arc<Startup>) {
             FirstFrame::Hung => {}
         }
         let mut skip = skipped();
-        let Some(failed) = restart_without(true, frames, startup.adapter.get().map(String::as_str), &skip) else { return };
+        let picked = startup.picked_adapter();
+        let Some(failed) = restart_without(true, frames, picked.as_deref(), &skip) else { return };
         log::error!(
             "the window's first frame didn't reach the screen in {}s on graphics adapter {failed}: starting again without it",
             FIRST_FRAME_TIMEOUT.as_secs()
@@ -805,8 +833,14 @@ pub fn watch_first_frame(startup: Arc<Startup>) {
         skip.push(failed.to_string());
         match restart(&skip.join(","), &startup.control) {
             Ok(()) => std::process::exit(0),
+            // The window may still come, late, so the app goes on, with the channel it had.
             Err(e) => {
-                log::error!("starting again failed: {e}");
+                let why = format!(
+                    "the window's first frame didn't reach the screen in {}s on graphics adapter {failed}; starting again failed: {e}",
+                    FIRST_FRAME_TIMEOUT.as_secs()
+                );
+                log::error!("{why}");
+                startup.audience.tell(Cause::Graphics { chosen: backend_chosen() }, &why);
                 return;
             }
         }
@@ -898,44 +932,67 @@ fn restart_without<'a>(graphics_failed: bool, frames: u64, picked: Option<&'a st
     picked.filter(|p| graphics_failed && frames < STARTUP_FRAMES && !skip.iter().any(|s| s == p))
 }
 
+/// Whether `WGPU_BACKEND` chose the graphics: the way out is then to let go of that choice.
+fn backend_chosen() -> bool {
+    std::env::var_os("WGPU_BACKEND").is_some()
+}
+
+/// Why the app ends with an error ([`finish`]).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Failed {
+    pub why: String,
+    pub cause: Cause,
+    /// The window was still starting up: the person saw none, or not for long enough to know.
+    pub starting: bool,
+    /// The suite's start already told the person.
+    pub told: bool,
+}
+
 /// After the window's run: `Ok` when it closed normally or the app started again (see the module
 /// docs), otherwise why it failed. `outcome` is eframe's result, or the message of a panic that
-/// ended it.
-pub fn finish(outcome: Result<eframe::Result, String>, startup: &Startup) -> Result<(), String> {
+/// ended it. `tried_all`: the suite's start opened the window ([`OpenGl::TriedFirst`]), so a graphics error
+/// from before the app was created comes after everything this computer has was tried.
+pub fn finish(outcome: Result<eframe::Result, String>, startup: &Startup, tried_all: bool) -> Result<(), Failed> {
     // Whatever follows, this start didn't crash; a new app records its own start.
     startup.ended();
-    let (why, graphics_failed) = match outcome {
+    let (why, graphics_failed, returned) = match outcome {
         Ok(Ok(())) => return Ok(()),
-        Ok(Err(e @ eframe::Error::Wgpu(_))) => (e.to_string(), true),
-        Ok(Err(e)) => (e.to_string(), false),
-        Err(panic) => (panic, GRAPHICS_PANIC.load(Ordering::Relaxed)),
+        Ok(Err(e @ eframe::Error::Wgpu(_))) => (e.to_string(), true, true),
+        Ok(Err(e)) => (e.to_string(), false, true),
+        Err(panic) => (panic, GRAPHICS_PANIC.load(Ordering::Relaxed), false),
     };
     let frames = startup.ui.get().map_or(0, egui::Context::cumulative_frame_nr);
+    let cause = if graphics_failed { Cause::Graphics { chosen: backend_chosen() } } else { Cause::Other };
+    let nothing_left = tried_all && graphics_failed && returned && startup.ui.get().is_none();
+    let failed = |why: String| Failed { why, cause, starting: frames < STARTUP_FRAMES, told: nothing_left };
     let mut skip = skipped();
-    let Some(failed) = restart_without(graphics_failed, frames, startup.adapter.get().map(String::as_str), &skip) else {
-        return Err(if graphics_failed { format!("{why} ({HELP})") } else { why });
+    let picked = startup.picked_adapter().filter(|_| !nothing_left);
+    let Some(adapter) = restart_without(graphics_failed, frames, picked.as_deref(), &skip) else {
+        return Err(failed(if graphics_failed { format!("{why} ({HELP})") } else { why }));
     };
-    log::error!("the window failed on graphics adapter {failed} ({why}): starting again without it");
-    skip.push(failed.to_string());
-    restart(&skip.join(","), &startup.control).map_err(|e| format!("{why}; starting again failed: {e}"))
+    log::error!("the window failed on graphics adapter {adapter} ({why}): starting again without it");
+    skip.push(adapter.to_string());
+    restart(&skip.join(","), &startup.control).map_err(|e| failed(format!("{why}; starting again failed: {e}")))
 }
 
 /// Start the app again with the same arguments, leaving out the adapters in `skip`. On Unix the
 /// new app replaces this process (same process id, so an AppImage keeps its files mounted), and
 /// this returns only on failure; on Windows it starts beside this one, which then exits. The control
-/// channel is closed first: the new app opens it on the same port.
+/// channel is closed once the new app has started, which waits for the port: when it can't be started,
+/// this one still has its channel.
 fn restart(skip: &str, control: &Handle) -> std::io::Result<()> {
     log::logger().flush();
     let mut c = std::process::Command::new(std::env::current_exe()?);
     c.args(std::env::args_os().skip(1)).env(SKIP_ENV, skip);
-    control.hand_over(&mut c);
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt as _;
-        Err(c.exec())
-    }
-    #[cfg(not(unix))]
-    c.spawn().map(|_| ())
+    control.hand_over(&mut c, |c| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt as _;
+            Err(c.exec())
+        }
+        #[cfg(not(unix))]
+        c.spawn().map(|_| ())
+    })
 }
 
 #[cfg(test)]

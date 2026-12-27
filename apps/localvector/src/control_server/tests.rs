@@ -673,14 +673,23 @@ fn a_new_start_takes_the_channel_over() {
     let listener = bind(0, Duration::ZERO).unwrap();
     let port = listener.local_addr().unwrap().port();
     let _requests = control.serve(listener, short_limits(), ConnectionTimeouts::default(), |l| tmp.establish(l, None)).unwrap();
+    let file = tmp.tokens().file_for_port(port);
     let mut command = Command::new("never-run");
-    control.handle().hand_over(&mut command);
+    // An app that can't be started again keeps the channel it has.
+    let refused = control.handle().hand_over(&mut command, |_| Err(std::io::ErrorKind::NotFound.into()));
+    assert!(refused.is_err() && file.exists() && bind(port, Duration::ZERO).is_err());
+    let started = |command: &mut Command| {
+        assert_eq!(variable_of(command), Some(Some("a-token-the-user-chose-0123456789".into())), "before it starts");
+        assert!(file.exists(), "closed only once the new app is there to take it");
+        Ok(())
+    };
+    control.handle().hand_over(&mut command, started).unwrap();
     assert_eq!(variable_of(&command), Some(Some("a-token-the-user-chose-0123456789".into())));
-    assert!(!tmp.tokens().file_for_port(port).exists());
+    assert!(!file.exists());
     assert!(bind(port, WAIT).is_ok());
     // Without the variable there is nothing to hand on.
     let mut command = Command::new("never-run");
-    Control::new(None).handle().hand_over(&mut command);
+    Control::new(None).handle().hand_over(&mut command, |_| Ok(())).unwrap();
     assert_eq!(variable_of(&command), None);
 }
 
