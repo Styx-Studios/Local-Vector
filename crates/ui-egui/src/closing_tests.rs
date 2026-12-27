@@ -452,7 +452,7 @@ fn the_offer_steps_aside_for_a_dialog_of_the_app() {
 #[test]
 fn the_card_is_told_about_open_work() {
     let mut window = Window::new();
-    assert!(window.app.holds_open_work(&window.ctx.clone(), Instant::now()), "the rectangle isn't saved");
+    assert!(window.app.holds_open_work(&window.ctx, Instant::now()), "the rectangle isn't saved");
     window.app.session.doc_mut().unwrap().mark_saved();
-    assert!(!window.app.holds_open_work(&window.ctx.clone(), Instant::now()));
+    assert!(!window.app.holds_open_work(&window.ctx, Instant::now()));
 }
