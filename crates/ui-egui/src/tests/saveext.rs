@@ -276,7 +276,7 @@ fn exports_add_the_format_extension_to_a_bare_name() {
 /// An app with a document whose save panel answers `typed` in a folder of its own named after
 /// `tag`, where files are written and found → (the app, the folder).
 fn on_disk(tag: &str, typed: &str) -> (LocalvectorApp, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("vc-saveext-{tag}-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-saveext-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let picked = dir.join(typed).to_string_lossy().into_owned();

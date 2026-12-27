@@ -127,7 +127,7 @@ fn grid_prefs_apply_to_opened_files_without_a_grid() {
 /// their grid while a native file gets the grid it was saved with.
 #[test]
 fn grid_prefs_apply_to_reverted_files_without_a_grid() {
-    let dir = std::env::temp_dir().join(format!("vc-grid-revert-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-grid-revert-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = |name: &str| dir.join(name).to_string_lossy().to_string();
     let (svg, native) = (path("drawing.svg"), path("saved.vectorcraft"));

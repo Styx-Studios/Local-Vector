@@ -40,7 +40,7 @@ fn lossy_eps() -> Vec<u8> {
 }
 
 fn dir(name: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("vc-lossy-{name}-{}", std::process::id()));
+    let d = localvector_testkit::own_temp_dir().join(format!("vc-lossy-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     d
 }

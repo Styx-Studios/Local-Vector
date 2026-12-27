@@ -7,7 +7,7 @@
 
 use std::io::{BufRead, Write};
 use std::net::TcpListener;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -63,12 +63,12 @@ fn free_listener() -> TcpListener {
 /// Run `mcp args` as a user inside `tmp`, with `variable` as `LOCALVECTOR_CONTROL_TOKEN`; send one
 /// `doc_inspect` and return whether it succeeded, its standard output and its standard error.
 fn bridge(tmp: &TestTokenDir, variable: Option<&str>, args: &[&str]) -> (bool, String, String) {
-    let mut cmd = Command::new(BIN);
+    let mut cmd = crate::program();
     tmp.isolate(&mut cmd, &channel());
     if let Some(value) = variable {
         cmd.env(channel().env_var(), value);
     }
-    cmd.arg("mcp").args(args).env("LOCALVECTOR_NO_PREFS", "1").env("LOCALVECTOR_CONFIG_DIR", tmp.path().join("config"));
+    cmd.arg("mcp").args(args);
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let mut stdin = child.stdin.take().unwrap();
     // One that refuses to start has closed the pipe: not this helper's error.
@@ -133,9 +133,9 @@ fn an_unknown_option_is_named_without_its_value() {
         &["mcp", &mistyped],
         &["mcp", "--headless", &mistyped],
     ] {
-        let mut cmd = Command::new(BIN);
+        let mut cmd = crate::program();
         tmp.isolate(&mut cmd, &channel());
-        cmd.args(args).current_dir(tmp.path()).env("LOCALVECTOR_NO_PREFS", "1").env("LOCALVECTOR_CONFIG_DIR", tmp.path().join("config"));
+        cmd.args(args).current_dir(tmp.path());
         let out = cmd.stdin(Stdio::null()).output().unwrap();
         let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         assert!(!out.status.success(), "{}", args[0]);
@@ -147,7 +147,7 @@ fn an_unknown_option_is_named_without_its_value() {
 #[test]
 fn help_says_how_to_give_a_file_named_like_an_option() {
     let tmp = TestTokenDir::new("help").unwrap();
-    let mut cmd = Command::new(BIN);
+    let mut cmd = crate::program();
     let out = tmp.isolate(&mut cmd, &channel()).arg("--help").output().unwrap();
     assert!(String::from_utf8_lossy(&out.stdout).contains("./--name"));
 }

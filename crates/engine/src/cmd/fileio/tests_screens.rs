@@ -211,7 +211,7 @@ fn the_first_file_is_the_file_the_export_writes_first() {
 fn a_saved_document_exports_under_its_file_name() {
     let mut s = session(1);
     s.execute("file.info", &json!({"title": "Logo: final version"})).unwrap();
-    let dir = std::env::temp_dir().join(format!("vc-screens-filename-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-screens-filename-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     s.execute("document.save", &json!({"path": dir.join("my-logo.vectorcraft").to_string_lossy()})).unwrap();
     for (p, name) in [
@@ -240,7 +240,7 @@ fn an_unsaved_document_exports_under_its_title() {
 #[test]
 fn sub_folders_are_made_in_the_export_folder() {
     let mut s = session(1);
-    let dir = std::env::temp_dir().join(format!("vc-screens-sub-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-screens-sub-{}", std::process::id()));
     let folder = dir.to_string_lossy().replace('\\', "/");
     let r = export(&mut s, json!({"folder": folder, "preset": "mobile"}));
     let written: Vec<&str> = r["files"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
@@ -254,7 +254,7 @@ fn sub_folders_are_made_in_the_export_folder() {
 #[test]
 fn a_hostile_suffix_or_prefix_stays_in_the_export_folder() {
     let mut s = session(1);
-    let top = std::env::temp_dir().join(format!("vc-screens-escape-{}", std::process::id()));
+    let top = localvector_testkit::own_temp_dir().join(format!("vc-screens-escape-{}", std::process::id()));
     let dir = top.join("out");
     let folder = dir.to_string_lossy().replace('\\', "/");
     for text in ["/../../up", "\\..\\up", "/etc/x", "C:\\Windows\\x", "\\\\server\\share\\x", "/..", ".."] {
@@ -280,7 +280,7 @@ fn a_hostile_suffix_or_prefix_stays_in_the_export_folder() {
 #[test]
 fn a_zip_is_written_into_the_folder() {
     let mut s = session(1);
-    let dir = std::env::temp_dir().join(format!("vc-screens-zip-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-screens-zip-{}", std::process::id()));
     let folder = dir.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
     let r = export(&mut s, json!({"folder": folder, "zip": true, "formats": [{"format": "png"}, {"format": "svg"}]}));
     let zip = std::fs::read(r["path"].as_str().unwrap()).unwrap();
@@ -319,7 +319,7 @@ fn a_prepared_export_writes_what_the_command_writes() {
     let mut s = session(2);
     s.execute("artboard.setProps", &json!({"index": 0, "name": "Icon"})).unwrap();
     s.execute("artboard.setProps", &json!({"index": 1, "name": "icon"})).unwrap();
-    let dir = std::env::temp_dir().join(format!("vc-screens-prepared-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-screens-prepared-{}", std::process::id()));
     let folder = dir.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
     let rows = json!([{"format": "png", "suffix": ""}, {"format": "png", "scale": "2x"}, {"format": "svg"}]);
     for zip in [false, true] {
@@ -408,7 +408,7 @@ fn rich_black_reaches_the_files() {
 #[test]
 fn a_canceled_export_stops_before_its_next_file() {
     let mut s = session(3);
-    let dir = std::env::temp_dir().join(format!("vc-screens-cancel-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-screens-cancel-{}", std::process::id()));
     let folder = dir.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
     let prepared = s.prepare_screen_export("document.exportForScreens", &json!({"folder": folder, "formats": [{"format": "svg"}]})).unwrap();
     let progress = super::progress::Progress::new();
@@ -430,7 +430,7 @@ fn a_canceled_export_stops_before_its_next_file() {
 #[test]
 fn a_prepared_export_counts_its_files() {
     let mut s = session(3);
-    let dir = std::env::temp_dir().join(format!("vc-screens-steps-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-screens-steps-{}", std::process::id()));
     let folder = dir.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
     let rows = json!([{"format": "png"}, {"format": "png", "scale": "2x"}]);
     let prepared = s.prepare_screen_export("document.exportForScreens", &json!({"folder": folder, "formats": rows})).unwrap();
@@ -460,7 +460,7 @@ fn every_reply_says_once_when_an_image_could_not_be_decoded() {
     assert_eq!(export(&mut s, json!({ "formats": rows }))["warnings"], json!([]));
     // The renderer can't decode the placed image and draws nothing in its place.
     crate::tests_menucmds::place_undecodable_png(&mut s);
-    let dir = std::env::temp_dir().join(format!("vc-screens-undecoded-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-screens-undecoded-{}", std::process::id()));
     let folder = dir.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
     for p in [
         json!({ "formats": rows }),
@@ -600,7 +600,7 @@ struct Folder(std::path::PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("vc-screens-{name}-{}", std::process::id()));
+        let dir = localvector_testkit::own_temp_dir().join(format!("vc-screens-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         Self(dir)
     }
@@ -789,7 +789,7 @@ fn zip_deflating_stops_between_chunks() {
 #[test]
 fn a_cancel_after_the_last_file_returns_nothing() {
     let mut s = session(1);
-    let dir = std::env::temp_dir().join(format!("vc-screens-cancel-last-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-screens-cancel-last-{}", std::process::id()));
     let folder = dir.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
     let rows = json!([{"format": "svg"}, {"format": "svg"}]);
     for p in [json!({ "formats": rows }), json!({ "formats": rows, "zip": true }), json!({ "formats": rows, "zip": true, "folder": folder })] {
@@ -820,7 +820,7 @@ fn a_cancel_after_the_last_file_returns_nothing() {
 #[test]
 fn a_cancel_after_the_last_file_keeps_a_finished_folder_export() {
     let mut s = session(1);
-    let dir = std::env::temp_dir().join(format!("vc-screens-cancel-folder-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-screens-cancel-folder-{}", std::process::id()));
     let folder = dir.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
     let p = json!({ "formats": [{"format": "svg"}, {"format": "svg"}], "folder": folder });
     let prepared = s.prepare_screen_export("document.exportForScreens", &p).unwrap();

@@ -150,7 +150,7 @@ fn the_window_menu_and_the_brushes_panel_open_brush_libraries() {
 
 #[test]
 fn save_brushes_writes_a_user_library_that_reopens_and_adds_to_another_document() {
-    let dir = std::env::temp_dir().join(format!("vc-brush-libraries-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-brush-libraries-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let mut app = app();
     app.session.brush_libraries.set_user_dir(Some(dir.to_string_lossy().to_string()));
@@ -187,7 +187,7 @@ fn save_brushes_writes_a_user_library_that_reopens_and_adds_to_another_document(
 
 #[test]
 fn other_library_opens_a_documents_brushes_and_reports_unreadable_files() {
-    let dir = std::env::temp_dir().join(format!("vc-brush-other-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-brush-other-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut app = app();
@@ -224,7 +224,7 @@ fn keyed() -> usize {
 #[test]
 fn library_panels_serialise_and_hash_their_brushes_once() {
     const MANY: usize = 300;
-    let dir = std::env::temp_dir().join(format!("vc-brush-many-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-brush-many-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut app = app();

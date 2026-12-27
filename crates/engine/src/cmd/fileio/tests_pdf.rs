@@ -210,7 +210,7 @@ fn every_pdf_leaves_out_an_image_that_cant_be_decoded() {
 #[test]
 fn export_pdf_writes_a_path() {
     let mut s = session(2);
-    let dir = std::env::temp_dir().join(format!("vc-exportpdf-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-exportpdf-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("out.pdf").to_string_lossy().to_string();
     let v = export(&mut s, json!({"path": path, "range": "2"}));

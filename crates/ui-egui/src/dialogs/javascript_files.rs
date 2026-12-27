@@ -170,7 +170,7 @@ mod tests {
     fn choose_puts_the_picked_file_in_as_a_file_url() {
         let mut app = LocalvectorApp::new(Session::new(), Default::default());
         app.session.execute("file.new", &json!({"width": 100, "height": 100})).unwrap();
-        let picked = std::env::temp_dir().join("my menu.js").to_string_lossy().into_owned();
+        let picked = localvector_testkit::own_temp_dir().join("my menu.js").to_string_lossy().into_owned();
         app.services.pick_open = Some(Box::new(move |_: &FilePick| Some(picked.clone())));
         let mut d = Dialog::new(KIND, json!({ "file": "", "selected": "" }));
         choose(&mut app, &mut d).unwrap();

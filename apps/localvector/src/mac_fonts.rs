@@ -63,7 +63,7 @@ mod tests {
     /// fonts, is listed while it is registered.
     #[test]
     fn fonts_registered_from_other_folders_are_listed() {
-        let dir = std::env::temp_dir().join(format!("localvector-mac-fonts-{}", std::process::id()));
+        let dir = localvector_testkit::own_temp_dir().join(format!("localvector-mac-fonts-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         // A space in the name: the URL's escapes are decoded. The bundled serif isn't a font macOS
         // installs.

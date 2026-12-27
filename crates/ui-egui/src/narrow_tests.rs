@@ -212,16 +212,8 @@ fn every_dialog_fits_the_narrow_window() {
     failing(&mut problems, "palette", std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| assert_inside(&h, "palette", MIN_WIDTH))));
     checked += 1;
 
-    let release = craft_update::Release {
-        tag: "v99.0.0".into(),
-        version: craft_update::parse_version("99.0.0"),
-        name: "Local Vector 99.0.0".into(),
-        html_url: "https://github.com/Styx-Studios/Local-Vector/releases/tag/v99.0.0".into(),
-        ..Default::default()
-    };
-    let mut h = harness_at(MIN_WIDTH, |app| {
-        assert!(crate::updates_ui::offer_for_test(app, release), "the update card is up");
-    });
+    let dir = localvector_testkit::TestDir::new();
+    let mut h = harness_at(MIN_WIDTH, |app| crate::updates_ui::offer_for_test(app, &dir));
     h.run_steps(4);
     failing(&mut problems, "update-card", std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| assert_inside(&h, "update-card", MIN_WIDTH))));
     checked += 1;

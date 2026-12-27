@@ -21,7 +21,7 @@ fn png(w: u32, h: u32, ppi: f64) -> Vec<u8> {
 
 /// `bytes` written to a fresh temporary file named `name` → its path.
 fn temp_file(name: &str, bytes: &[u8]) -> String {
-    let dir = std::env::temp_dir().join(format!("localvector-ui-place-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("localvector-ui-place-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(name);
     std::fs::write(&path, bytes).unwrap();

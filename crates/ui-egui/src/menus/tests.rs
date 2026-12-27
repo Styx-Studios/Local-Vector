@@ -645,7 +645,7 @@ fn number_of_recent_fonts_sets_how_many_are_listed() {
 
 #[test]
 fn recent_files_track_opens_and_saves() {
-    let dir = std::env::temp_dir().join(format!("dc-recent-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("dc-recent-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let mut app = LocalvectorApp::new(
         localvector_engine::Session::new(),

@@ -20,7 +20,7 @@ fn rgba(bytes: &[u8]) -> image::RgbaImage {
 }
 
 fn tmp_dir(tag: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("vc-exportas-{tag}-{}", std::process::id()));
+    let d = localvector_testkit::own_temp_dir().join(format!("vc-exportas-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     d
 }

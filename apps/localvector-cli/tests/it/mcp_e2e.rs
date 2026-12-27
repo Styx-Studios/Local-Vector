@@ -1,12 +1,10 @@
 //! End-to-end MCP over stdio against the built `localvector-cli mcp --headless` binary.
 
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 
 use localvector_testkit::raster::Image;
 use serde_json::{Value, json};
-
-const BIN: &str = env!("CARGO_BIN_EXE_localvector-cli");
 
 struct Mcp {
     child: Child,
@@ -17,7 +15,7 @@ struct Mcp {
 
 impl Mcp {
     fn spawn() -> Self {
-        let mut child = Command::new(BIN)
+        let mut child = crate::program()
             .args(["mcp", "--headless"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

@@ -132,7 +132,7 @@ fn reset_defaults_restores_missing_swatches_or_replaces_them() {
 
 /// A fresh scratch folder for one test.
 fn temp_dir(name: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("vc-swatchlib-{name}-{}", std::process::id()));
+    let d = localvector_testkit::own_temp_dir().join(format!("vc-swatchlib-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     d
 }

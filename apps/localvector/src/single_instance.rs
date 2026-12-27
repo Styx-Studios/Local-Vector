@@ -265,7 +265,7 @@ mod tests {
 
     /// A fresh folder for one test, with an existing file in it.
     fn folder(name: &str) -> (PathBuf, PathBuf, String) {
-        let dir = std::env::temp_dir().join(format!("vc-single-instance-{}-{name}", std::process::id()));
+        let dir = localvector_testkit::own_temp_dir().join(format!("vc-single-instance-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join("a b.svg");

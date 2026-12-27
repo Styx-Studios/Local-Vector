@@ -93,7 +93,7 @@ fn two_links_and_a_font_are_collected_and_relinked() {
 #[test]
 fn an_unsaved_document_cant_be_packaged() {
     let mut s = session();
-    let e = s.execute("file.package", &json!({"folder": std::env::temp_dir()})).unwrap_err().to_string();
+    let e = s.execute("file.package", &json!({"folder": localvector_testkit::own_temp_dir()})).unwrap_err().to_string();
     assert!(e.contains("save the document first"), "{e}");
     assert!(Session::new().execute("file.package", &json!({})).is_err(), "no document");
 }

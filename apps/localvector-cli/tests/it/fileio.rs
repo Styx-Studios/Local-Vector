@@ -1,10 +1,6 @@
 //! The CLI opens every readable format (PDF, .ai, images) through the engine's `document.open`.
 
-use std::process::Command;
-
 use serde_json::Value;
-
-const BIN: &str = env!("CARGO_BIN_EXE_localvector-cli");
 
 /// Returns the path of `name` in `localvector-cli-fileio-<pid>` in the temp folder. The first call
 /// removes that folder and creates it again empty.
@@ -20,7 +16,7 @@ fn tmp(name: &str) -> String {
 }
 
 fn ok(args: &[&str]) -> String {
-    let out = Command::new(BIN).args(args).output().unwrap();
+    let out = crate::program().args(args).output().unwrap();
     assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8(out.stdout).unwrap()
 }
@@ -196,7 +192,7 @@ fn convert_writes_legacy_ai_with_its_options() {
     assert!(r["warnings"].to_string().contains("hidden objects are left out"), "{r}");
     assert!(std::fs::read(&one).unwrap().starts_with(b"%!PS-Adobe-3.0"));
     // A value the engine doesn't take is an error.
-    let bad = Command::new(BIN).args(["convert", &src, &tmp("bad.ai"), "--ai-version", "7", "--hidden-objects", "behind"]).output().unwrap();
+    let bad = crate::program().args(["convert", &src, &tmp("bad.ai"), "--ai-version", "7", "--hidden-objects", "behind"]).output().unwrap();
     assert!(!bad.status.success());
     assert!(String::from_utf8_lossy(&bad.stderr).contains("hiddenObjects"), "{}", String::from_utf8_lossy(&bad.stderr));
 }
@@ -221,7 +217,7 @@ fn convert_and_run_write_ait_templates() {
         assert_eq!(info(ait)["artboards"].as_array().unwrap().len(), 2, "{ait}");
     }
     // A template holds every artboard: one can't be picked.
-    let one = Command::new(BIN).args(["convert", &pdf, &tmp("one.ait"), "--artboard", "0"]).output().unwrap();
+    let one = crate::program().args(["convert", &pdf, &tmp("one.ait"), "--artboard", "0"]).output().unwrap();
     assert!(!one.status.success());
     assert!(String::from_utf8_lossy(&one.stderr).contains("every artboard"), "{}", String::from_utf8_lossy(&one.stderr));
 }

@@ -467,7 +467,7 @@ fn main() -> std::process::ExitCode {
                 prefs_dir::attach_profile_store(&mut session);
                 prefs_dir::attach_plugin_store(&mut session);
                 let mut app = LocalvectorApp::new(session, services(cc.winit_window().cloned(), cc.egui_ctx.clone()));
-                app.set_startup_update_check(true);
+                app.connect_updater();
                 load_prefs(&mut app, saved);
                 // The saved PDF presets live in their own folder (also read by localvector-cli),
                 // which takes over from the copy the preferences file used to hold.

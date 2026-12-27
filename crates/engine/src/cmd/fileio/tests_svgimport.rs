@@ -14,7 +14,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("localvector-svgimport-{name}-{}", std::process::id()));
+        let dir = localvector_testkit::own_temp_dir().join(format!("localvector-svgimport-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("img")).unwrap();
         Self(dir)

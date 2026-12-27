@@ -205,7 +205,7 @@ fn the_window_submenu_lists_every_library() {
 
 #[test]
 fn save_dialog_writes_user_libraries_that_the_window_menu_lists() {
-    let dir = std::env::temp_dir().join(format!("vc-library-panel-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-library-panel-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let mut app = app();
     app.session.swatch_libraries.set_user_dir(Some(dir.to_string_lossy().to_string()));
@@ -436,7 +436,7 @@ fn restarted(app: &LocalvectorApp) -> LocalvectorApp {
 
 #[test]
 fn persistent_panels_reopen_at_startup_with_their_settings() {
-    let dir = std::env::temp_dir().join(format!("vc-persistent-libraries-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-persistent-libraries-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let gpl = dir.join("Brand.gpl");
@@ -475,7 +475,7 @@ fn persistent_panels_reopen_at_startup_with_their_settings() {
 
 #[test]
 fn a_persistent_panel_whose_file_is_gone_is_listed_as_missing_until_located() {
-    let dir = std::env::temp_dir().join(format!("vc-missing-library-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-missing-library-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("moved")).unwrap();
     let palette = "GIMP Palette\nName: Brand\n#\n255   0   0\tRed\n";
@@ -534,7 +534,7 @@ fn a_persistent_panel_whose_file_is_gone_is_listed_as_missing_until_located() {
 
 #[test]
 fn locating_a_library_open_in_its_own_panel_brings_that_panel_forward() {
-    let dir = std::env::temp_dir().join(format!("vc-locate-open-library-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-locate-open-library-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let palette = "GIMP Palette\nName: Brand\n#\n255   0   0\tRed\n";
@@ -560,7 +560,7 @@ fn locating_a_library_open_in_its_own_panel_brings_that_panel_forward() {
 
 #[test]
 fn locate_library_leaves_a_panel_whose_library_is_there_alone() {
-    let dir = std::env::temp_dir().join(format!("vc-locate-found-library-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-locate-found-library-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let gpl = dir.join("Brand.gpl");
@@ -580,7 +580,7 @@ fn locate_library_leaves_a_panel_whose_library_is_there_alone() {
 
 #[test]
 fn locate_library_reads_a_missing_library_whose_panel_is_no_longer_persistent() {
-    let dir = std::env::temp_dir().join(format!("vc-locate-not-persistent-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-locate-not-persistent-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("moved")).unwrap();
     let palette = "GIMP Palette\nName: Brand\n#\n255   0   0\tRed\n";
@@ -609,7 +609,7 @@ fn locate_library_reads_a_missing_library_whose_panel_is_no_longer_persistent() 
 
 #[test]
 fn an_open_panel_whose_library_is_missing_is_brought_forward_by_its_id_when_not_persistent() {
-    let dir = std::env::temp_dir().join(format!("vc-open-not-persistent-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-open-not-persistent-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let gpl = dir.join("Brand.gpl");
@@ -654,7 +654,7 @@ fn previous_and_next_show_the_neighbouring_library_in_the_same_panel() {
 
 #[test]
 fn a_panel_closes_when_its_library_is_gone() {
-    let dir = std::env::temp_dir().join(format!("vc-gone-library-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-gone-library-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("Gone.gpl"), "GIMP Palette\nName: Gone\n#\n0 0 0\tInk\n").unwrap();

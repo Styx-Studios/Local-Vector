@@ -123,7 +123,7 @@ fn use_artboards_writes_a_file_per_artboard_named_with_an_underscore() {
 fn use_artboards_writes_the_central_file_beside_the_artboard_files() {
     let mut s = session(100.0, 100.0, 2);
     s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 30, "height": 30})).unwrap();
-    let dir = std::env::temp_dir().join(format!("vc-epsboards-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-epsboards-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("logo.eps").to_string_lossy().to_string();
     s.execute("document.exportEps", &json!({"path": path, "useArtboards": true, "previewFormat": "none"})).unwrap();

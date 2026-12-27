@@ -513,7 +513,7 @@ fn the_preset_menu_saves_changes_and_opens_import_and_export() {
 
 #[test]
 fn export_writes_into_the_picked_folder() {
-    let dir = std::env::temp_dir().join(format!("vc-asset-panel-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-asset-panel-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let folder = dir.to_string_lossy().replace('\\', "/");
     let (mut app, _, [a, _]) = app(false);
@@ -691,7 +691,7 @@ fn tiff_panel_preserves_shared_antialias_and_explicit_overrides() {
 
 #[test]
 fn tiff_saved_aliases_use_document_defaults_and_explicit_rgb() {
-    let dir = std::env::temp_dir().join(format!("vc-asset-tiff-aliases-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-asset-tiff-aliases-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     // The first case is the historical control: saved tif without an explicit model must be CMYK.
     // Native picked folders let the mixed-row case inspect each file without introducing a ZIP decoder.

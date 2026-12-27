@@ -145,7 +145,7 @@ fn dialogs(app: &mut LocalvectorApp, ui: &mut egui::Ui) {
 /// → (the folder, the file).
 fn saved_document(app: &mut LocalvectorApp, tag: &str) -> (std::path::PathBuf, String) {
     let b64 = app.run("document.serialize", json!({})).unwrap()["dataBase64"].as_str().unwrap().to_string();
-    let dir = std::env::temp_dir().join(format!("vc-picks-{tag}-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-picks-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("Poster.vectorcraft");
     std::fs::write(&file, localvector_format::base64_decode(&b64).unwrap()).unwrap();
@@ -157,7 +157,7 @@ fn saved_document(app: &mut LocalvectorApp, tag: &str) -> (std::path::PathBuf, S
 #[test]
 fn file_open_starts_in_the_last_opened_files_folder() {
     let (mut app, shown, _) = app();
-    let dir = std::env::temp_dir().join(format!("vc-open-dialog-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-open-dialog-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("poster.svg").to_string_lossy().into_owned();
     crate::io::note_recent(&mut app, &path);
@@ -317,7 +317,7 @@ fn other_graphic_style_library_asks_off_the_ui_thread() {
 fn load_variable_library_asks_off_the_ui_thread() {
     let (mut app, shown, _) = app();
     app.run("file.new", json!({"width": 100, "height": 80})).unwrap();
-    let dir = std::env::temp_dir().join(format!("vc-picks-variables-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-picks-variables-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let library = dir.join("library.xml");
     let xml = r#"<variableSets><variableSet><variables><variable varName="Name" trait="textcontent"/></variables>
@@ -411,7 +411,7 @@ fn keyboard_shortcuts_import_and_export_ask_off_the_ui_thread() {
 #[test]
 fn keyboard_shortcuts_import_opens_a_text_set_over_the_dialog() {
     let (mut app, shown, _) = app();
-    let dir = std::env::temp_dir().join(format!("vc-picks-kys-import-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-picks-kys-import-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let set = dir.join("Mine.kys");
     std::fs::write(&set, "/Menus {\n /Acme\\ Undo { /Modifiers 11 /Key 902 }\n}\n").unwrap();
@@ -684,7 +684,7 @@ fn an_open_answer_goes_on_after_the_active_document_closes() {
 #[test]
 fn an_import_shortcut_set_answer_goes_on_after_the_active_document_closes() {
     let (mut app, shown, _) = with_dialogs(false);
-    let dir = std::env::temp_dir().join(format!("vc-picks-kys-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-picks-kys-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let set = dir.join("Mine.kys");
     std::fs::write(&set, "/Menus {\n /Acme\\ Undo { /Modifiers 11 /Key 902 }\n}\n").unwrap();
@@ -705,7 +705,7 @@ fn an_import_shortcut_set_answer_goes_on_after_the_active_document_closes() {
 #[test]
 fn a_locate_library_answer_goes_on_after_the_active_document_closes() {
     let (mut app, shown, _) = with_dialogs(false);
-    let dir = std::env::temp_dir().join(format!("vc-picks-locate-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-picks-locate-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (gone, found) = (dir.join("Gone.gpl"), dir.join("Found.gpl"));
     std::fs::write(&found, "GIMP Palette\nName: Found\n#\n255   0   0\tRed\n").unwrap();

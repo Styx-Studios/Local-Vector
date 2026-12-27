@@ -53,7 +53,7 @@ fn png(w: u32, h: u32) -> Vec<u8> {
 
 /// A fresh folder for one test's files.
 fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("localvector-svg-{name}-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("localvector-svg-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("img")).unwrap();
     dir

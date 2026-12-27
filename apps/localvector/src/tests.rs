@@ -100,7 +100,7 @@ fn unreadable_saved_docking_keeps_preferences_and_every_workspace() {
 #[test]
 fn an_unreadable_ui_json_is_kept_beside_it() {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-    let dir = std::env::temp_dir().join(format!("localvector-ui-prefs-{}-{stamp}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("localvector-ui-prefs-{}-{stamp}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let path = dir.join("ui.json");
     super::keep_prefs_copy(&path, b"{\"docking\": {\"root\": {\"FutureNode\": {}}}}", "ui.unreadable");

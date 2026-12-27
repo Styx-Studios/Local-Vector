@@ -912,7 +912,7 @@ mod tests {
     /// Texture and the texture's size instead of its stored text, and OK applies it.
     #[test]
     fn glass_load_texture_reads_the_picked_image_into_the_effect() {
-        let dir = std::env::temp_dir().join(format!("localvector-glass-dialog-{}", std::process::id()));
+        let dir = localvector_testkit::own_temp_dir().join(format!("localvector-glass-dialog-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("texture.png");
         image::RgbaImage::from_fn(6, 4, |x, y| image::Rgba([(x * 40) as u8, (y * 60) as u8, 90, 255])).save(&path).unwrap();
@@ -946,7 +946,7 @@ mod tests {
     /// Texturizer's Load Texture… matches Glass: pick, Loaded Texture in the menu, OK applies.
     #[test]
     fn texturizer_load_texture_reads_the_picked_image_into_the_effect() {
-        let dir = std::env::temp_dir().join(format!("localvector-texturizer-dialog-{}", std::process::id()));
+        let dir = localvector_testkit::own_temp_dir().join(format!("localvector-texturizer-dialog-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("texture.png");
         image::RgbaImage::from_fn(6, 4, |x, y| image::Rgba([(x * 40) as u8, (y * 60) as u8, 90, 255])).save(&path).unwrap();

@@ -95,7 +95,7 @@ fn each_kind_of_file_draws_its_verdict() {
 
 #[test]
 fn file_open_of_a_script_checks_it_with_what_it_includes() {
-    let dir = std::env::temp_dir().join(format!("vc-ui-script-check-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-ui-script-check-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("lib")).unwrap();
     std::fs::write(dir.join("main.jsx"), "#include 'lib/net.jsxinc'\n").unwrap();
     std::fs::write(dir.join("lib/net.jsxinc"), "var s = new Socket();\n").unwrap();
@@ -138,7 +138,7 @@ fn file_open_of_a_script_checks_it_with_what_it_includes() {
 /// script shows its report at once, and the app's reader isn't asked for it.
 #[test]
 fn a_script_opens_at_once_where_documents_open_off_the_ui_thread() {
-    let dir = std::env::temp_dir().join(format!("vc-ui-script-background-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-ui-script-background-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("later.jsx");
     std::fs::write(&path, "alert('later');\n").unwrap();
@@ -162,7 +162,7 @@ fn a_script_opens_at_once_where_documents_open_off_the_ui_thread() {
 /// report even when the document that was active closed meanwhile.
 #[test]
 fn check_script_asks_off_the_ui_thread_and_needs_no_document() {
-    let dir = std::env::temp_dir().join(format!("vc-ui-script-pick-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-ui-script-pick-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("picked.jsx");
     std::fs::write(&path, "alert('picked');\n").unwrap();

@@ -347,7 +347,7 @@ fn an_app_that_leaves_has_its_copies_offered_at_once() {
 
 #[test]
 fn folder_areas_are_locked_by_running_apps() {
-    let dir = std::env::temp_dir().join(format!("vc-recovery-locks-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-recovery-locks-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let folder = dir.to_string_lossy().to_string();
     let app = |dirty: bool| {
@@ -397,7 +397,7 @@ fn folder_areas_are_locked_by_running_apps() {
 fn the_folder_store_makes_owner_only_folders() {
     use std::os::unix::fs::PermissionsExt as _;
     let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-    let base = std::env::temp_dir().join(format!("vc-recovery-modes-{}", std::process::id()));
+    let base = localvector_testkit::own_temp_dir().join(format!("vc-recovery-modes-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     // A store folder that doesn't exist yet is made with the first copy, owner-only like its area.
     let new = base.join("new");
@@ -419,7 +419,7 @@ fn the_folder_store_makes_owner_only_folders() {
 
 #[test]
 fn saving_reverting_or_closing_removes_the_copy() {
-    let dir = std::env::temp_dir().join(format!("vc-recovery-save-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-recovery-save-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("doc.vectorcraft").to_string_lossy().to_string();
     // Save to a file.
@@ -515,7 +515,7 @@ fn without_a_store_the_commands_say_where_to_set_one() {
     let e = s.execute("file.recovery.list", &json!({})).unwrap_err().to_string();
     assert!(e.contains("recoveryFolder"), "{e}");
     // The preference names a folder: copies go there.
-    let dir = std::env::temp_dir().join(format!("vc-recovery-folder-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-recovery-folder-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     s.prefs.recovery_folder = dir.to_string_lossy().to_string();
     assert!(s.execute("file.recovery.list", &json!({})).unwrap()["copies"].as_array().unwrap().is_empty(), "no folder yet: no copies");

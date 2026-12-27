@@ -102,7 +102,7 @@ fn export_writes_the_sheet_and_rasterized_art() {
 fn export_to_a_path_puts_the_pictures_next_to_the_sheet() {
     let mut s = session();
     run(&mut s, "shape.star", json!({"cx": 100, "cy": 100, "radius1": 40, "radius2": 20}));
-    let dir = std::env::temp_dir().join(format!("vc-css-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-css-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("site.css");
     let r = run(&mut s, "css.export", json!({"path": path.to_string_lossy(), "rasterize": true}));
@@ -128,7 +128,7 @@ fn export_says_once_when_a_rasterized_image_could_not_be_decoded() {
     let r = run(&mut s, "css.export", json!({"scope": "all", "rasterize": true}));
     assert_eq!(r["images"].as_array().unwrap().len(), 3, "{r}");
     assert_eq!(notes(&r), 1, "{}", r["warnings"]);
-    let dir = std::env::temp_dir().join(format!("vc-css-undecoded-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-css-undecoded-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let r = run(&mut s, "css.export", json!({"path": dir.join("site.css").to_string_lossy(), "scope": "all", "rasterize": true}));
     assert_eq!(r["images"].as_array().unwrap().len(), 3, "the pictures are still written");

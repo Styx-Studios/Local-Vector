@@ -36,7 +36,7 @@ fn exported(r: &Value) -> Vec<u8> {
 
 /// A fresh folder for files this test writes.
 fn tmp_dir(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("vc-plugin-export-{tag}-{}", std::process::id()));
+    let d = localvector_testkit::own_temp_dir().join(format!("vc-plugin-export-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

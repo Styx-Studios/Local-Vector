@@ -242,7 +242,7 @@ fn internal_panels_are_edp_lvds_and_dsi_connectors() {
 /// PCI ids. Each GPU is listed once, the one with the panel as primary.
 #[test]
 fn linux_display_gpus_come_from_the_connected_connectors() -> std::io::Result<()> {
-    let dir = std::env::temp_dir().join(format!("localvector-drm-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("localvector-drm-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let card = |name: &str, (vendor, device): (u32, u32)| -> std::io::Result<()> {
         std::fs::create_dir_all(dir.join(name).join("device"))?;
@@ -613,7 +613,7 @@ fn a_normal_exit_or_another_failure_does_not_restart() {
 /// starting meanwhile would keep it held (`crate::no_spawns`).
 fn start_dir(tag: &str) -> (std::path::PathBuf, std::sync::RwLockReadGuard<'static, ()>) {
     let spawns = crate::no_spawns();
-    let d = std::env::temp_dir().join(format!("localvector-gpu-start-{tag}-{}", std::process::id()));
+    let d = localvector_testkit::own_temp_dir().join(format!("localvector-gpu-start-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     (d, spawns)
 }

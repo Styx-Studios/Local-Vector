@@ -103,7 +103,7 @@ fn presets_export_and_import_round_trip() {
     assert_eq!(r["imported"], json!(["Proof", "Press Quality 3"]));
     assert_eq!(s.prefs.pdf_presets.len(), 3);
     // Through a file, and every saved preset by default.
-    let path = std::env::temp_dir().join(format!("vc-pdfpresets-{}.vcpdfpresets", std::process::id())).to_string_lossy().to_string();
+    let path = localvector_testkit::own_temp_dir().join(format!("vc-pdfpresets-{}.vcpdfpresets", std::process::id())).to_string_lossy().to_string();
     assert_eq!(s.execute("pdf.preset.export", &json!({"path": path})).unwrap()["count"], 3);
     let mut t = session();
     assert_eq!(t.execute("pdf.preset.import", &json!({"path": path})).unwrap()["imported"].as_array().unwrap().len(), 3);

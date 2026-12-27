@@ -70,7 +70,7 @@ fn presets_export_and_import_round_trip() {
     assert_eq!(r["imported"], json!(["Tiles", "Default 3"]));
     assert_eq!(s.prefs.print_presets.len(), 3);
     // Through a file, and every saved preset by default.
-    let path = std::env::temp_dir().join(format!("vc-printpresets-{}.vcprintpresets", std::process::id())).to_string_lossy().to_string();
+    let path = localvector_testkit::own_temp_dir().join(format!("vc-printpresets-{}.vcprintpresets", std::process::id())).to_string_lossy().to_string();
     assert_eq!(s.execute("print.presets.export", &json!({"path": path})).unwrap()["count"], 3);
     let mut t = Session::new();
     assert_eq!(t.execute("print.presets.import", &json!({"path": path})).unwrap()["imported"].as_array().unwrap().len(), 3);

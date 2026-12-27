@@ -12,7 +12,7 @@ fn check(p: Value) -> Value {
 
 /// A fresh folder for the files of test `name`.
 fn folder(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("vc-script-check-{name}-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-script-check-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("scripts/lib")).unwrap();
     dir
@@ -163,7 +163,7 @@ fn kinds_limits_and_bad_params() {
     for (p, want) in [
         (json!({}), "give `path`, `data` or `dataBase64`"),
         (json!({"dataBase64": "@@@"}), "bad dataBase64"),
-        (json!({"path": std::env::temp_dir().join("vc-no-such-script.jsx").to_string_lossy()}), "vc-no-such-script.jsx"),
+        (json!({"path": localvector_testkit::own_temp_dir().join("vc-no-such-script.jsx").to_string_lossy()}), "vc-no-such-script.jsx"),
     ] {
         let e = s.execute("script.check", &p).unwrap_err().to_string();
         assert!(e.contains(want), "{p}: {e}");

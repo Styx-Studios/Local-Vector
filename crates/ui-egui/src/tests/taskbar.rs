@@ -121,7 +121,7 @@ fn an_image_with_vector_art_offers_make_clipping_mask() {
     image::RgbaImage::from_pixel(20, 20, image::Rgba([0, 128, 255, 255]))
         .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .unwrap();
-    let dir = std::env::temp_dir().join(format!("localvector-ui-taskbar-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("localvector-ui-taskbar-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("blue.png");
     std::fs::write(&path, &png).unwrap();

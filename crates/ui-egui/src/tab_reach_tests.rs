@@ -88,18 +88,10 @@ fn reach_setups() -> Vec<(String, Setup, craft_a11y::Options)> {
     let mut palette = default().without_composite_items();
     palette.max_tabs = 20_000;
     out.push(("command palette".into(), Box::new(|app| app.ui.palette_open = true), palette));
+    let dir = localvector_testkit::TestDir::new();
     out.push((
         "update card".into(),
-        Box::new(|app| {
-            let release = craft_update::Release {
-                tag: "v99.0.0".into(),
-                version: craft_update::parse_version("99.0.0"),
-                name: "Local Vector 99.0.0".into(),
-                html_url: "https://github.com/Styx-Studios/Local-Vector/releases/tag/v99.0.0".into(),
-                ..Default::default()
-            };
-            assert!(crate::updates_ui::offer_for_test(app, release), "the update card is up");
-        }),
+        Box::new(move |app| crate::updates_ui::offer_for_test(app, &dir)),
         default(),
     ));
     out

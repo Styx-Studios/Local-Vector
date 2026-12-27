@@ -979,7 +979,7 @@ mod tests {
     use super::*;
 
     fn dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("localvector-clipboard-{name}-{}", std::process::id()));
+        let d = localvector_testkit::own_temp_dir().join(format!("localvector-clipboard-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         d
     }

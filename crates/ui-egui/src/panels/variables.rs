@@ -513,7 +513,7 @@ mod tests {
     fn the_export_data_sets_warning_shows_in_the_status_bar() {
         use crate::i18n::{Lang, message};
         let mut app = app_with_data();
-        let dir = std::env::temp_dir().join(format!("vc-export-warning-{}", std::process::id()));
+        let dir = localvector_testkit::own_temp_dir().join(format!("vc-export-warning-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("sets.csv");
         app.run("variable.define", json!({"name": "#Tag", "kind": "text"})).unwrap();

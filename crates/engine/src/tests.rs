@@ -3719,7 +3719,7 @@ fn path_commands_reject_bad_anchors_before_modifying_geometry() {
 /// when one is in force.
 #[test]
 fn file_list_lists_a_folder_within_the_read_root() {
-    let base = std::env::temp_dir().join(format!("vc-file-list-{}", std::process::id()));
+    let base = localvector_testkit::own_temp_dir().join(format!("vc-file-list-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     for d in ["in/sub", "outside"] {
         std::fs::create_dir_all(base.join(d)).unwrap();

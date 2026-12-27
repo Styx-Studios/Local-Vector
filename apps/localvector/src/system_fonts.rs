@@ -284,7 +284,7 @@ mod tests {
     #[test]
     fn fonts_only_gdi_has_loaded_are_listed_by_their_files() {
         use windows::Win32::Graphics::Gdi::{AddFontResourceExW, FR_PRIVATE, RemoveFontResourceExW};
-        let dir = std::env::temp_dir().join(format!("vc-gdi-fonts-{}", std::process::id()));
+        let dir = localvector_testkit::own_temp_dir().join(format!("vc-gdi-fonts-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("29457");
         let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts/SourceSans3-Regular.ttf");

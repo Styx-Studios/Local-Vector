@@ -128,14 +128,15 @@ pub fn templates_folder(prefs: &Prefs) -> Option<String> {
     Some(documents_folder()?.join("LocalVector Templates").to_string_lossy().to_string())
 }
 
-/// The Templates folder for a file dialog to start in (#703): made when it's missing; where it
-/// can't be, the nearest folder above it that exists, else the home folder. A dialog asked to
-/// start in a folder that isn't there shows an error on some desktops.
-pub fn templates_dialog_folder(prefs: &Prefs) -> Option<String> {
-    let folder = std::path::PathBuf::from(templates_folder(prefs)?);
+/// `folder` for a file dialog to start in (#703): made when it's missing (the Templates folder);
+/// where it can't be, the nearest folder above it that exists, else the home folder. A dialog asked
+/// to start in a folder that isn't there shows an error on some desktops. For the host, right before
+/// it shows the dialog: a command that only names the folder makes nothing.
+pub fn make_dialog_folder(folder: &str) -> Option<String> {
+    let folder = std::path::Path::new(folder);
     if !folder.is_dir() {
         // Best effort: a folder that can't be made leaves the nearest one that exists.
-        let _ = std::fs::create_dir_all(&folder);
+        let _ = std::fs::create_dir_all(folder);
     }
     folder.ancestors().find(|a| a.is_dir()).map(|a| a.to_string_lossy().into_owned()).or_else(home_folder)
 }
@@ -285,7 +286,7 @@ pub fn save_plan(s: &Session, mode: SaveMode, p: &Value) -> Result<SavePlan> {
         SaveMode::Save | SaveMode::SaveAs => format!("{stem}.{ext}"),
     };
     let folder = match mode {
-        SaveMode::Template => templates_dialog_folder(&s.prefs),
+        SaveMode::Template => templates_folder(&s.prefs),
         _ => st.path.as_deref().and_then(parent_folder),
     };
     let modified = date_param(p, "modified", cmd)?;
@@ -1045,7 +1046,7 @@ mod tests_folders {
     /// #4122: File → Open starts in the folder of the last opened file.
     #[test]
     fn dialog_folder_is_the_nearest_existing_parent() {
-        let base = std::env::temp_dir().join(format!("vc-open-folder-{}", std::process::id()));
+        let base = localvector_testkit::own_temp_dir().join(format!("vc-open-folder-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
         let file = base.join("poster.svg");
@@ -1060,18 +1061,22 @@ mod tests_folders {
     /// folder above it.
     #[test]
     fn the_templates_dialog_folder_exists() {
-        let base = std::env::temp_dir().join(format!("vc-templates-{}", std::process::id()));
+        let base = localvector_testkit::own_temp_dir().join(format!("vc-templates-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
-        let mut prefs = crate::Prefs::default();
+        let mut s = crate::Session::new();
+        s.execute("file.new", &serde_json::json!({"width": 10, "height": 10})).unwrap();
         let wanted = base.join("Modelli").join("LocalVector Templates");
-        prefs.templates_folder = wanted.to_string_lossy().into_owned();
-        assert_eq!(super::templates_dialog_folder(&prefs).map(PathBuf::from), Some(wanted.clone()));
+        s.prefs.templates_folder = wanted.to_string_lossy().into_owned();
+        // Saving as a template only says where the dialog starts: nothing is made in the user's documents.
+        let plan = super::save_plan(&s, super::SaveMode::Template, &serde_json::json!({})).unwrap();
+        assert_eq!(plan.folder.as_deref(), wanted.to_str());
+        assert!(!wanted.exists(), "made without a dialog");
+        assert_eq!(super::make_dialog_folder(&plan.folder.unwrap()).map(PathBuf::from), Some(wanted.clone()));
         assert!(wanted.is_dir(), "made");
         // A file in the way: the nearest folder that exists.
         std::fs::write(base.join("blocked"), b"x").unwrap();
-        prefs.templates_folder = base.join("blocked").join("Templates").to_string_lossy().into_owned();
-        assert_eq!(super::templates_dialog_folder(&prefs).map(PathBuf::from), Some(base.clone()));
+        assert_eq!(super::make_dialog_folder(&base.join("blocked").join("Templates").to_string_lossy()).map(PathBuf::from), Some(base.clone()));
         let _ = std::fs::remove_dir_all(&base);
     }
 }

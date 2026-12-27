@@ -53,7 +53,7 @@ fn open(app: &mut LocalvectorApp) {
 }
 
 fn temp_folder(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("vc-efs-{tag}-{}", std::process::id()))
+    localvector_testkit::own_temp_dir().join(format!("vc-efs-{tag}-{}", std::process::id()))
 }
 
 #[test]

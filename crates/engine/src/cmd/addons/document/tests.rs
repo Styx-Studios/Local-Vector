@@ -13,7 +13,7 @@ const TIME: i64 = 1_791_208_980;
 
 /// A new, empty folder of its own for test `name`.
 fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("vc-addon-document-{name}-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-addon-document-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -199,7 +199,7 @@ fn the_layers_highlighted_in_the_layers_panel_are_the_default() {
 /// written lists every document in `failed`, and either way the active document stays active.
 #[test]
 fn export_all_open_documents_writes_each_and_reports_failures() {
-    let dir = std::env::temp_dir().join(format!("vc-export-all-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-export-all-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut s = Session::new();
@@ -222,7 +222,7 @@ fn export_all_open_documents_writes_each_and_reports_failures() {
 /// image file is written beside the copies (#4920 review).
 #[test]
 fn export_all_open_documents_writes_one_file_each() {
-    let dir = std::env::temp_dir().join(format!("vc-export-all-one-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-export-all-one-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("out")).unwrap();
     let mut s = Session::new();
@@ -245,7 +245,7 @@ fn export_all_open_documents_writes_one_file_each() {
 /// two artboards exports as one SVG holding the art of both (#4920 review).
 #[test]
 fn export_all_open_documents_keeps_every_page_and_artboard() {
-    let dir = std::env::temp_dir().join(format!("vc-export-all-pages-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-export-all-pages-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("out")).unwrap();
     let mut s = Session::new();

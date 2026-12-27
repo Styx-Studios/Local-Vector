@@ -1,0 +1,145 @@
+//! No test reaches what belongs to the person at the computer: the update folders and their window lock,
+//! the settings, the log, the recovery copies, the clipboard, the system's dialogs and browser. The app is
+//! born without them and only `main` connects them; the sources are read here, so that a test, or a
+//! constructor, that starts to reach one fails.
+
+use std::path::{Path, PathBuf};
+
+/// A source file of the workspace's own crates: its path from the root, with `/`, and its text.
+struct Source {
+    path: String,
+    text: String,
+}
+
+impl Source {
+    /// The parts only tests compile: the whole file in a test folder or test module's file, else what
+    /// follows the first `#[cfg(test)]` that opens a module.
+    fn tests(&self) -> &str {
+        let name = self.path.rsplit('/').next().unwrap_or_default();
+        if self.path.contains("/tests/") || name == "tests.rs" || name.starts_with("tests_") || name.ends_with("_tests.rs") {
+            return &self.text;
+        }
+        let inline = self.text.match_indices("#[cfg(").find(|(at, _)| {
+            let mut lines = self.text[*at..].lines();
+            lines.next().is_some_and(|l| l.contains("test")) && lines.next().is_some_and(|l| l.starts_with("mod ") && l.ends_with('{'))
+        });
+        inline.map_or("", |(at, _)| &self.text[at..])
+    }
+}
+
+fn sources() -> Vec<Source> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut folders: Vec<PathBuf> = ["apps", "crates"].iter().map(|d| root.join(d)).collect();
+    let mut found = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+                let path = path.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+                // This file names everything it looks for.
+                if !path.ends_with("/system_tests.rs") {
+                    found.push(Source { path, text });
+                }
+            }
+        }
+    }
+    assert!(found.len() > 500, "only {} sources read", found.len());
+    found
+}
+
+/// The lines of code (not comments) of `text` with `what` in them.
+fn lines_with<'a>(text: &'a str, what: &str) -> Vec<&'a str> {
+    text.lines().map(str::trim).filter(|l| !l.starts_with("//") && l.contains(what)).collect()
+}
+
+/// The files with `what` in their code, once per line.
+fn files_with(sources: &[Source], what: &str) -> Vec<String> {
+    let mut files: Vec<String> = sources.iter().flat_map(|s| lines_with(&s.text, what).into_iter().map(|_| s.path.clone())).collect();
+    files.sort();
+    files
+}
+
+#[test]
+fn only_main_connects_the_updater() {
+    let all = sources();
+    assert_eq!(files_with(&all, ".connect_updater("), ["apps/localvector/src/main.rs"]);
+    // The real one, and the tests' own with its files in a folder of theirs.
+    let made = ["crates/ui-egui/src/updates_ui.rs"; 2];
+    assert_eq!(files_with(&all, "Updater::new("), made);
+    let ui = all.iter().find(|s| s.path == made[0]).unwrap();
+    let confined = lines_with(&ui.text, "Updater::new(").into_iter().filter(|l| l.contains(".with_paths(")).count();
+    assert_eq!(confined, 1, "an updater without its own paths takes the window lock in the user's folders");
+}
+
+#[test]
+fn the_programs_are_started_without_the_users_settings() {
+    let all = sources();
+    for (what, helper) in [
+        ("CARGO_BIN_EXE_localvector\"", "apps/localvector/tests/it/main.rs"),
+        ("CARGO_BIN_EXE_localvector-cli\"", "apps/localvector-cli/tests/it/main.rs"),
+    ] {
+        assert_eq!(files_with(&all, what), [helper], "a test starts the program with `crate::program()`");
+        let helper = all.iter().find(|s| s.path == helper).unwrap();
+        for isolates in ["env_remove", "LOCALVECTOR_NO_PREFS", "LOCALVECTOR_CONFIG_DIR"] {
+            assert!(helper.text.contains(isolates), "{}: {isolates}", helper.path);
+        }
+    }
+}
+
+#[test]
+fn the_tests_leave_the_users_folders_and_desktop_alone() {
+    /// What only the running app may call.
+    const REACHES: [&str; 14] = [
+        " prefs_path()",
+        "read_prefs()",
+        "save_prefs(",
+        "save_prefs_soon(",
+        "load_prefs(",
+        "open_log(",
+        "log_dir()",
+        " services(",
+        "install_fonts()",
+        "single_instance::start(",
+        "TokenDir::for_user(",
+        "Clipboard::new(",
+        "FileDialog::new(",
+        "MessageDialog::new(",
+    ];
+    let mut reached = Vec::new();
+    for source in sources() {
+        for what in REACHES {
+            reached.extend(lines_with(source.tests(), what).into_iter().map(|l| format!("{}: {l}", source.path)));
+        }
+    }
+    assert!(reached.is_empty(), "{}", reached.join("\n"));
+}
+
+#[test]
+fn the_systems_clipboard_dialogs_and_browser_stay_in_the_apps_services() {
+    let all = sources();
+    for (what, may) in [
+        ("arboard::", &["apps/localvector/src/clipboard.rs", "apps/localvector/src/host_services.rs"][..]),
+        ("rfd::", &["apps/localvector/src/host_services.rs", "apps/localvector/src/startup_failure.rs"]),
+        ("webbrowser::", &["apps/localvector/src/host_services.rs"]),
+    ] {
+        let elsewhere: Vec<String> = files_with(&all, what).into_iter().filter(|f| !may.contains(&f.as_str())).collect();
+        assert!(elsewhere.is_empty(), "{what} in {elsewhere:?}");
+    }
+}
+
+/// A fixed name in the system's temporary folder is shared by every run, and by two of them at once.
+#[test]
+fn no_test_writes_under_a_name_every_run_shares() {
+    // Only paths compared as text: nothing is made there.
+    let compared = ["crates/svg/src/import/files.rs", "crates/ui-egui/src/dialogs/tests_save_for_web.rs", "crates/text/src/tests/sysfonts.rs"];
+    let shared: Vec<String> = sources()
+        .iter()
+        .filter(|s| !compared.contains(&s.path.as_str()))
+        .flat_map(|s| lines_with(s.tests(), "env::temp_dir()").into_iter().map(|l| format!("{}: {l}", s.path)))
+        .filter(|l| !l.contains("process::id()") && !l.contains("no-localvector-settings"))
+        .collect();
+    assert!(shared.is_empty(), "use `localvector_testkit::own_temp_dir()` or `TestDir`:\n{}", shared.join("\n"));
+}

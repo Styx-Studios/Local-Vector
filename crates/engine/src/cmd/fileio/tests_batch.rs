@@ -253,7 +253,7 @@ fn export_presets_export_and_import() {
         other.prefs.screen_export_presets.iter().map(|p| (p.name.as_str(), &p.settings["formats"][0]["format"])).collect();
     assert_eq!(saved, [("Web JPG", &json!("png")), ("Web JPG 2", &json!("jpg"))]);
     // A built-in preset exports by name and comes back under a new name; the built-in one stays.
-    let path = std::env::temp_dir().join(format!("vc-export-presets-{}.vcexportpresets", std::process::id()));
+    let path = localvector_testkit::own_temp_dir().join(format!("vc-export-presets-{}.vcexportpresets", std::process::id()));
     let path = path.to_string_lossy().to_string();
     let out = s.execute("document.exportPresets.export", &json!({"names": ["Logo Package"], "path": path})).unwrap();
     assert_eq!((out["path"].as_str(), out["count"].as_u64()), (Some(path.as_str()), Some(1)));
@@ -349,7 +349,7 @@ fn export_presets_import_refuses_oversize_input_from_every_source() {
     let mut s = session(1);
     let good = s.execute("document.exportPresets.export", &json!({"names": ["Logo Package"]})).unwrap()["data"].as_str().unwrap().to_string();
     let oversized = format!("{good}{}", " ".repeat((4 << 20) + 1));
-    let path = std::env::temp_dir().join(format!("vc-oversize-export-presets-{}.vcexportpresets", std::process::id()));
+    let path = localvector_testkit::own_temp_dir().join(format!("vc-oversize-export-presets-{}.vcexportpresets", std::process::id()));
     std::fs::write(&path, &oversized).unwrap();
     for params in [
         json!({"path": path.to_string_lossy()}),
@@ -397,7 +397,7 @@ fn export_presets_export_refuses_oversize_output() {
     let error = s.execute("document.exportPresets.export", &json!({})).unwrap_err().to_string();
     assert!(error.contains("larger than 4194304 bytes"), "{error}");
 
-    let path = std::env::temp_dir().join(format!("vc-oversize-preset-output-{}.vcexportpresets", std::process::id()));
+    let path = localvector_testkit::own_temp_dir().join(format!("vc-oversize-preset-output-{}.vcexportpresets", std::process::id()));
     assert!(!path.exists());
     let error = s.execute("document.exportPresets.export", &json!({"path": path.to_string_lossy()})).unwrap_err().to_string();
     assert!(error.contains("larger than 4194304 bytes"), "{error}");

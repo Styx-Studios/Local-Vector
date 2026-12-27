@@ -174,7 +174,7 @@ fn home_lists_recent_files_and_a_click_opens_one() {
     crate::theme::install_fonts(&ctx);
     let has = |texts: &[(String, egui::Rect)], s: &str| texts.iter().any(|(t, _)| t == s);
     assert!(!has(&home_texts(&mut app, &ctx, vec![]), "Recent Files"), "none: no section");
-    let dir = std::env::temp_dir().join("localvector-home-recent");
+    let dir = localvector_testkit::own_temp_dir().join("localvector-home-recent");
     let missing = dir.join("Gone.svg").to_string_lossy().into_owned();
     app.ui.recent_files = (0..9).map(|i| dir.join(format!("Drawing {i}.svg")).to_string_lossy().into_owned()).collect();
     app.ui.recent_files.insert(0, missing);
@@ -215,7 +215,7 @@ fn a_recent_file_row_lights_up_and_opens_from_anywhere_on_it() {
     let mut app = LocalvectorApp::new(localvector_engine::Session::new(), crate::Services::default());
     let ctx = egui::Context::default();
     crate::theme::install_fonts(&ctx);
-    let dir = std::env::temp_dir().join("localvector-home-recent-row");
+    let dir = localvector_testkit::own_temp_dir().join("localvector-home-recent-row");
     app.ui.recent_files = vec![dir.join("Gone.svg").to_string_lossy().into_owned()];
     let texts = home_texts(&mut app, &ctx, vec![]);
     let rect_of = |s: &str| texts.iter().find(|(t, _)| t == s).map(|(_, r)| *r).unwrap();
@@ -269,7 +269,7 @@ fn home_scrolls_in_a_short_window() {
     let mut app = LocalvectorApp::new(localvector_engine::Session::new(), crate::Services::default());
     let ctx = egui::Context::default();
     crate::theme::install_fonts(&ctx);
-    let dir = std::env::temp_dir().join("localvector-home-scroll");
+    let dir = localvector_testkit::own_temp_dir().join("localvector-home-scroll");
     app.ui.recent_files = (0..6).map(|i| dir.join(format!("Drawing {i}.svg")).to_string_lossy().into_owned()).collect();
     let size = (800.0, 300.0);
     let has = |texts: &[(String, egui::Rect)], s: &str| texts.iter().any(|(t, _)| t == s);
@@ -309,7 +309,7 @@ fn home_recent_reopen_focuses_an_already_open_document() {
         ..Default::default()
     };
     let mut app = LocalvectorApp::new(localvector_engine::Session::new(), services);
-    let d = std::env::temp_dir().join(format!("vc-home-reopen-{}", std::process::id()));
+    let d = localvector_testkit::own_temp_dir().join(format!("vc-home-reopen-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     let path = d.join("doc.vectorcraft").to_string_lossy().to_string();

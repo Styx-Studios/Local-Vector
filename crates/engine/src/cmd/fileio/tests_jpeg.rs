@@ -77,7 +77,7 @@ fn image_maps_list_the_objects_with_a_url() {
     assert!(map.lines().any(|l| l.starts_with("poly https://example.com/round ")), "{map}");
 
     // Written next to the image, named after it.
-    let dir = std::env::temp_dir().join(format!("vc-imagemap-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-imagemap-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("pic.jpeg");
     let r = s.execute("document.export", &json!({"path": path.to_string_lossy(), "imageMap": "client"})).unwrap();

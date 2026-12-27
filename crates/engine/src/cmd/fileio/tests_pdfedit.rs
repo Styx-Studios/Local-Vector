@@ -16,7 +16,7 @@ fn open(s: &mut Session, name: &str, bytes: &[u8]) -> Value {
 }
 
 fn tmp(name: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("vc-pdfedit-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-pdfedit-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir.join(name).to_string_lossy().to_string()
 }

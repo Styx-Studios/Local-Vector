@@ -101,7 +101,7 @@ fn file_info_round_trips_and_old_files_load() {
 fn saving_to_a_file_stamps_the_modified_date() {
     let mut s = session();
     let created = s.doc().unwrap().doc.metadata.created;
-    let path = std::env::temp_dir().join(format!("vc-fileinfo-{}.vectorcraft", std::process::id()));
+    let path = localvector_testkit::own_temp_dir().join(format!("vc-fileinfo-{}.vectorcraft", std::process::id()));
     s.execute("document.save", &json!({"path": path.to_string_lossy()})).unwrap();
     let st = s.doc().unwrap();
     assert!(st.doc.metadata.modified.is_some() && st.doc.metadata.created == created);
@@ -114,7 +114,7 @@ fn saving_to_a_file_stamps_the_modified_date() {
 
 #[test]
 fn inspect_and_open_report_the_file_info_title_beside_the_file_name() {
-    let dir = std::env::temp_dir().join(format!("vc-fileinfotitle-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-fileinfotitle-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("poster.vectorcraft");
     let mut s = session();
@@ -172,7 +172,7 @@ fn a_pdf_compatible_ai_carries_the_copyright() {
     let mut s = session();
     let rights = json!({"copyrightStatus": "publicDomain", "copyrightNotice": "No rights reserved", "copyrightUrl": "https://example.com/cc0"});
     s.execute("file.info", &rights).unwrap();
-    let path = std::env::temp_dir().join(format!("vc-fileinfo-rights-{}.ai", std::process::id()));
+    let path = localvector_testkit::own_temp_dir().join(format!("vc-fileinfo-rights-{}.ai", std::process::id()));
     let saved = s.execute("document.save", &json!({"path": path.to_string_lossy()}));
     let ai = std::fs::read(&path);
     let _ = std::fs::remove_file(&path);
@@ -236,7 +236,7 @@ fn an_exported_pdf_is_created_with_the_document_and_modified_when_it_is_written(
 #[test]
 fn a_pdf_compatible_ai_is_created_with_the_document_and_modified_when_it_is_written() {
     let mut s = created_at(json!(CREATED));
-    let path = std::env::temp_dir().join(format!("vc-fileinfo-created-{}.ai", std::process::id()));
+    let path = localvector_testkit::own_temp_dir().join(format!("vc-fileinfo-created-{}.ai", std::process::id()));
     let (saved, now) = written(|| s.execute("document.save", &json!({"path": path.to_string_lossy()})));
     saved.unwrap();
     let ai = std::fs::read(&path).unwrap();
@@ -330,7 +330,7 @@ fn xmp_title(pdf: &str) -> &str {
 
 #[test]
 fn an_untitled_document_saved_to_a_file_exports_titled_after_it() {
-    let dir = std::env::temp_dir().join(format!("vc-pdftitle-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-pdftitle-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("Document C.vectorcraft");
     // Unsaved and untitled: viewers keep showing the file name, not "Untitled-1".

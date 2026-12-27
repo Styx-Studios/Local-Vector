@@ -56,7 +56,7 @@ fn art_patterns(b: &localvector_brush::Brush) -> Vec<String> {
 
 /// A folder of its own under the temp folder, emptied.
 fn folder(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("vc-brushlib-{name}-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-brushlib-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }

@@ -386,7 +386,7 @@ fn a_pdfs_art_past_the_page_opens_whole_from_its_editing_data() {
 /// `acknowledgeLoss`.
 #[test]
 fn a_file_whose_editing_data_cant_be_decompressed_is_not_written_over_unasked() {
-    let d = std::env::temp_dir().join(format!("vc-aiundecoded-{}", std::process::id()));
+    let d = localvector_testkit::own_temp_dir().join(format!("vc-aiundecoded-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     let damaged = b"%AI12_CompressedDataxx";
     for (name, file) in [("art.ai", ai::ai(damaged, ai::page_pdf())), ("art.pdf", ai::pdf(damaged, ai::page_pdf()))] {

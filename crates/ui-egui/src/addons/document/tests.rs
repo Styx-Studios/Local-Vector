@@ -8,7 +8,7 @@ use crate::{LocalvectorApp, menus};
 
 /// A new, empty folder of its own for test `name`.
 fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("vc-ui-document-tools-{name}-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-ui-document-tools-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir

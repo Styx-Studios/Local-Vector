@@ -313,7 +313,7 @@ fn glass_loads_a_texture_saves_it_and_draws_it() {
     assert_eq!(doc.node(NodeId(g)).unwrap().appearance.effects[0].params, glass_params(&s, g));
     assert_eq!(Renderer::new().render_region(&doc, Rect::new(0.0, 0.0, 200.0, 200.0), 1.0, true).pixels, loaded.pixels);
     // The same file by path, through Effect Options, stores the same texture.
-    let dir = std::env::temp_dir().join(format!("vc-glass-texture-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-glass-texture-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("rings.png");
     std::fs::write(&path, &png).unwrap();

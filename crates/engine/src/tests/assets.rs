@@ -398,7 +398,7 @@ fn export_for_screens_writes_chosen_assets_and_keeps_its_rules() {
 
 #[test]
 fn assets_export_into_a_folder() {
-    let dir = std::env::temp_dir().join(format!("vc-assets-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-assets-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let folder = dir.to_string_lossy().replace('\\', "/");
     let mut s = session();

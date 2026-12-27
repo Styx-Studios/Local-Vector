@@ -22,7 +22,7 @@ fn app() -> LocalvectorApp {
 
 /// A fresh folder for one test.
 fn dir(tag: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("vc-ui-save-{tag}-{}", std::process::id()));
+    let d = localvector_testkit::own_temp_dir().join(format!("vc-ui-save-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

@@ -2,22 +2,19 @@
 //! terminal, SSH or an agent's shell it used to open the window (or hang without a display).
 
 use std::io::Read;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
-
-const BIN: &str = env!("CARGO_BIN_EXE_localvector");
 
 /// Runs the desktop binary without a display and with a control port it cannot parse, so a
 /// regression exits with that error instead of opening a window.
 fn run(args: &[&str], env: &[(&str, &str)]) -> Output {
-    let mut child = Command::new(BIN)
+    let mut child = crate::program()
         .args(args)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("WAYLAND_SOCKET")
         .env("LOCALVECTOR_CONTROL_PORT", "not-a-port")
-        .env("LOCALVECTOR_NO_PREFS", "1")
         .envs(env.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

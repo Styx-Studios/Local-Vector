@@ -101,7 +101,7 @@ fn presets_round_trip_through_export_and_import() {
     assert_eq!(r["imported"], json!(["High Resolution 2", "Medium Resolution 2"]));
     assert_eq!(s.flatten_options(&json!({"preset": "High Resolution 2"})).unwrap(), FlattenOptions::preset("high").unwrap());
     // Files on disk, and what isn't a presets file.
-    let path = std::env::temp_dir().join(format!("vc-flattener-{}.{}", std::process::id(), crate::cmd::flatten::PRESET_FORMAT));
+    let path = localvector_testkit::own_temp_dir().join(format!("vc-flattener-{}.{}", std::process::id(), crate::cmd::flatten::PRESET_FORMAT));
     let path = path.to_string_lossy().to_string();
     assert_eq!(run(&mut s, "flattener.presets.export", json!({"names": ["A"], "path": path}))["count"], 1);
     assert_eq!(run(&mut s, "flattener.presets.import", json!({ "path": path }))["imported"], json!(["A 3"]));

@@ -22,7 +22,7 @@ fn rect(s: &mut Session) {
 
 /// A fresh folder for one test.
 fn dir(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("vc-save-{tag}-{}", std::process::id()));
+    let d = localvector_testkit::own_temp_dir().join(format!("vc-save-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

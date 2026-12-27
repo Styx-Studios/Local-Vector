@@ -242,7 +242,7 @@ fn a_file_read_apart_from_the_session_places_as_file_place_does() {
     // SVG is serialized as text.
     let svg = src.execute("document.serialize", &json!({"format": "svg"})).unwrap()["text"].as_str().unwrap().as_bytes().to_vec();
     let dxf = serialize(&mut src, "dxf");
-    let dir = std::env::temp_dir().join(format!("vc-place-apart-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-place-apart-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let saved = |name: &str, bytes: &[u8]| {
         let p = dir.join(name);
@@ -678,7 +678,7 @@ fn info_reports_size_resolution_colour_mode_and_link() {
     assert_eq!((thumb.width(), thumb.height()), (16, 8));
     assert!(top_children(&s).is_empty(), "info places nothing");
     // A path is linked by default.
-    let path = std::env::temp_dir().join(format!("localvector-place-{}.png", std::process::id()));
+    let path = localvector_testkit::own_temp_dir().join(format!("localvector-place-{}.png", std::process::id()));
     std::fs::write(&path, &gray).unwrap();
     let path = path.to_string_lossy().to_string();
     let r = s.execute("file.place", &json!({"path": path})).unwrap();

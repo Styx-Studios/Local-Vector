@@ -71,7 +71,7 @@ fn a_ps_path_prints_postscript_and_pdf_stays_the_default() {
     let mut s = session(1);
     let v = s.execute("file.print", &json!({})).unwrap();
     assert_eq!(v["format"], "pdf");
-    let path = std::env::temp_dir().join(format!("vc-printps-{}.ps", std::process::id()));
+    let path = localvector_testkit::own_temp_dir().join(format!("vc-printps-{}.ps", std::process::id()));
     let v = s.execute("file.print", &json!({"path": path.to_string_lossy()})).unwrap();
     assert_eq!(v["format"], "postscript");
     let bytes = std::fs::read(&path).unwrap();

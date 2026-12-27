@@ -36,7 +36,7 @@ fn strs(v: &Value) -> Vec<&str> {
 
 /// A folder of its own under the temp folder, emptied.
 fn folder(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("vc-symbollib-{name}-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-symbollib-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }

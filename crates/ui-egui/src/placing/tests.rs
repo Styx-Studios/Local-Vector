@@ -19,7 +19,7 @@ fn app(background: bool) -> LocalvectorApp {
 
 /// `bytes` written to a fresh file named `name` in a folder of `test`'s own → its path.
 fn saved(test: &str, name: &str, bytes: &[u8]) -> String {
-    let dir = std::env::temp_dir().join(format!("vc-placing-{test}-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-placing-{test}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(name);
     std::fs::write(&path, bytes).unwrap();

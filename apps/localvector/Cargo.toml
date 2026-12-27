@@ -23,6 +23,8 @@ localvector-text = { workspace = true }
 craft-window = { workspace = true }
 # The control channel's gate and token (src/control_server.rs).
 craft-mcp = { workspace = true }
+# The OpenGL driver is tried in a copy of this program; what a person is told when nothing opens.
+craft-platform = { workspace = true, features = ["eframe"] }
 eframe = { workspace = true, features = ["clipboard", "default_fonts", "wayland", "x11"] }
 egui = { workspace = true }
 serde_json = { workspace = true }
@@ -121,6 +123,7 @@ zbus = "=5.19.0"
 winresource = "0.1"
 
 [dev-dependencies]
+localvector-testkit = { workspace = true }
 # Temporary token folders: no test touches the user's own.
 craft-mcp = { workspace = true, features = ["testing"] }
 # Bound socket buffers in real loopback transport deadline regressions.

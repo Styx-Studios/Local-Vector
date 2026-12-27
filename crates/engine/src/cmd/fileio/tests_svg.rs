@@ -19,7 +19,7 @@ pub(super) fn svg(s: &mut Session, p: Value) -> String {
 }
 
 fn tmp_dir(tag: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("vc-svgopts-{tag}-{}", std::process::id()));
+    let d = localvector_testkit::own_temp_dir().join(format!("vc-svgopts-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     d
 }

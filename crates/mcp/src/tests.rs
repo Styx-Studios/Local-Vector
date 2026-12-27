@@ -46,7 +46,7 @@ fn text_of(result: &Value) -> String {
 }
 
 fn tmp(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("localvector-mcp-test-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("localvector-mcp-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir.join(name)
 }
@@ -886,7 +886,7 @@ fn remote_does_not_replay_when_edit_reply_is_lost() {
 fn remote_file_tools_send_absolute_paths() {
     let (addr, h) = fake_app();
     let mut s = Server::new(Box::new(Remote::connect(&addr).unwrap()));
-    let given = std::env::temp_dir().join("given.svg");
+    let given = localvector_testkit::own_temp_dir().join("given.svg");
     let given = given.to_str().unwrap();
     call(&mut s, 1, "open_file", json!({"path": "rel/in.svg"}));
     call(&mut s, 2, "open_file", json!({"path": given}));

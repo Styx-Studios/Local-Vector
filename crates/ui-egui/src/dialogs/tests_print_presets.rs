@@ -141,7 +141,7 @@ fn the_manager_adds_edits_and_deletes_presets_through_the_editor() {
 
 #[test]
 fn presets_files_import_and_export() {
-    let dir = std::env::temp_dir().join(format!("vc-printpresets-ui-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-printpresets-ui-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("mine.vcprintpresets").to_string_lossy().to_string();
     let picked = file.clone();

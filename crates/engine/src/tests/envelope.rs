@@ -300,7 +300,7 @@ fn warped_type_in_a_symbol_reopens_unchanged() {
     s.execute("symbol.new", &json!({"name": "Master"})).unwrap();
     let render = |s: &Session| localvector_render::Renderer::new().render(&s.doc().unwrap().doc, 400, 300, Affine::IDENTITY, &Default::default());
     let before = render(&s);
-    let dir = std::env::temp_dir().join(format!("localvector-1738-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("localvector-1738-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("warped.vectorcraft");
     s.execute("document.save", &json!({"path": path})).unwrap();

@@ -21,7 +21,7 @@ fn confined(tag: &str) -> (LocalvectorApp, std::sync::mpsc::Sender<ControlReques
 /// [`confined`], with `write_shared` as the thread-safe writer that Background Save and Background
 /// Export use.
 fn confined_with(tag: &str, write_shared: Option<SharedWriteFn>) -> (LocalvectorApp, std::sync::mpsc::Sender<ControlRequest>, PathBuf) {
-    let base = std::env::temp_dir().join(format!("vc-ui-roots-{tag}-{}", std::process::id()));
+    let base = localvector_testkit::own_temp_dir().join(format!("vc-ui-roots-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     for d in ["in", "out", "outside"] {
         std::fs::create_dir_all(base.join(d)).unwrap();
@@ -298,7 +298,7 @@ fn an_unidentifiable_stale_injected_batch_fails_closed() {
 /// control request (or MCP, which comes through it) can't run them, roots or not.
 #[test]
 fn automation_cannot_hand_files_or_urls_to_other_apps() {
-    let base = std::env::temp_dir().join(format!("vc-ui-handoff-{}", std::process::id()));
+    let base = localvector_testkit::own_temp_dir().join(format!("vc-ui-handoff-{}", std::process::id()));
     std::fs::create_dir_all(&base).unwrap();
     let png = base.join("linked.png");
     image::RgbaImage::from_pixel(4, 4, image::Rgba([0, 0, 0, 255])).save(&png).unwrap();

@@ -514,7 +514,7 @@ fn a_library_style_named_with_spaces_comes_in_trimmed() {
 
 #[test]
 fn libraries_are_kept_in_files_across_sessions() {
-    let dir = std::env::temp_dir().join(format!("vc-libraries-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-libraries-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let folder = dir.to_string_lossy().to_string();
     let mut s = session();

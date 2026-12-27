@@ -27,7 +27,12 @@ pub fn prefs_path() -> Option<PathBuf> {
 /// `text.addFontFiles` copies font files into. The folder is set whether or not
 /// `LOCALVECTOR_NO_PREFS` is set, as the Swatches and Graphic Styles folders are.
 pub fn install_fonts() {
-    if let Some(dir) = prefs_path().and_then(|p| Some(p.parent()?.join("Fonts"))) {
+    install_fonts_of(prefs_path());
+}
+
+/// [`install_fonts`] for the settings file `prefs`.
+fn install_fonts_of(prefs: Option<PathBuf>) {
+    if let Some(dir) = prefs.and_then(|p| Some(p.parent()?.join("Fonts"))) {
         localvector_text::set_app_font_dir(dir);
     }
 }
@@ -71,10 +76,11 @@ mod tests {
 
     #[test]
     fn the_font_scans_read_the_fonts_folder_next_to_the_settings() {
-        install_fonts();
-        let fonts = prefs_path().and_then(|p| Some(p.parent()?.join("Fonts")));
-        assert!(fonts.is_some(), "a home folder to keep the settings in");
-        assert_eq!(localvector_text::app_font_dir().map(std::path::Path::to_path_buf), fonts);
-        assert!(localvector_text::system_font_dirs().contains(&fonts.unwrap_or_default()));
+        // A folder that isn't there: set for the whole process, so not the user's own.
+        let settings = std::env::temp_dir().join("no-localvector-settings");
+        install_fonts_of(Some(settings.join("ui.json")));
+        let fonts = settings.join("Fonts");
+        assert_eq!(localvector_text::app_font_dir(), Some(fonts.as_path()));
+        assert!(localvector_text::system_font_dirs().contains(&fonts));
     }
 }

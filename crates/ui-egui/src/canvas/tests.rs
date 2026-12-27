@@ -1677,7 +1677,7 @@ fn a_ready_placed_document_bitmap_renders_only_its_part_of_the_canvas() {
     let mut src = Session::new();
     src.execute("file.new", &json!({"width": 60, "height": 30})).unwrap();
     src.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 60, "height": 30})).unwrap();
-    let dir = std::env::temp_dir().join(format!("localvector-placed-redraw-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("localvector-placed-redraw-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("card.vectorcraft");
     std::fs::write(&path, localvector_format::save_file(&src.active().unwrap().doc)).unwrap();

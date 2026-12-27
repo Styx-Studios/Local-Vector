@@ -1124,8 +1124,12 @@ dependencies = [
  "async-channel",
  "async-io",
  "async-process",
+ "eframe",
  "egui",
  "futures-lite",
+ "log",
+ "rfd",
+ "winapi-util",
  "zbus",
 ]
 
@@ -3219,6 +3223,7 @@ dependencies = [
  "clipboard-win",
  "craft-desktop-theme",
  "craft-mcp",
+ "craft-platform",
  "craft-print",
  "craft-update",
  "craft-window",
@@ -3227,6 +3232,7 @@ dependencies = [
  "image",
  "localvector-engine",
  "localvector-render",
+ "localvector-testkit",
  "localvector-text",
  "localvector-ui-egui",
  "log",

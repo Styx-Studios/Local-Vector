@@ -11,8 +11,6 @@ use std::time::{Duration, Instant};
 use craft_mcp::control_auth::ChannelName;
 use craft_mcp::control_auth::testing::TestTokenDir;
 
-const BIN: &str = env!("CARGO_BIN_EXE_localvector");
-
 fn channel() -> ChannelName {
     ChannelName::new("localvector").unwrap()
 }
@@ -22,16 +20,9 @@ const CHOSEN: &str = "a-token-the-user-chose-0123456789";
 
 /// The app with `args`, its user folders and settings inside `tmp`.
 fn app(tmp: &TestTokenDir, args: &[&str]) -> Command {
-    let mut cmd = Command::new(BIN);
+    let mut cmd = crate::program();
     tmp.isolate(&mut cmd, &channel());
-    cmd.args(args)
-        .current_dir(tmp.path())
-        .env_remove("LOCALVECTOR_CONTROL_PORT")
-        .env_remove("LOCALVECTOR_AUTOMATION_READ_ROOT")
-        .env_remove("LOCALVECTOR_AUTOMATION_WRITE_ROOT")
-        .env_remove("RUST_LOG")
-        .env("LOCALVECTOR_NO_PREFS", "1")
-        .env("LOCALVECTOR_CONFIG_DIR", tmp.path().join("config"));
+    cmd.args(args).current_dir(tmp.path()).env("LOCALVECTOR_CONFIG_DIR", tmp.path().join("config"));
     cmd
 }
 

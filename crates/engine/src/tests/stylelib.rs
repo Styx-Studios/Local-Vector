@@ -209,7 +209,7 @@ fn save_and_load_round_trip_with_patterns_and_unlinked_swatches() {
 
 #[test]
 fn user_libraries_and_other_documents_styles() {
-    let dir = std::env::temp_dir().join(format!("vc-stylelib-user-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-stylelib-user-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let mut s = session();
     s.style_libraries.set_user_dir(Some(dir.to_string_lossy().to_string()));

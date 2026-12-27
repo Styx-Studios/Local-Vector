@@ -106,7 +106,7 @@ fn the_assets_tab_exports_the_checked_assets_into_the_folder() {
     set(&mut app, "assets", json!([]));
     assert!(confirm(&mut app).is_err());
     assert_eq!(kind(&app), Some(export_for_screens::KIND));
-    let dir = std::env::temp_dir().join(format!("vc-efs-assets-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-efs-assets-{}", std::process::id()));
     let folder = dir.to_string_lossy().replace('\\', "/");
     set(&mut app, "folder", json!(folder));
     set(&mut app, "assets", json!([ids[1], 999]));

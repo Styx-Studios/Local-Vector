@@ -77,6 +77,69 @@ pub fn temp_dir(tag: &str) -> std::path::PathBuf {
     dir
 }
 
+/// A new, empty folder of one test's own, inside the system's temporary folder. It goes when this value
+/// is dropped, also when the test fails, so keep it in a variable for as long as the folder is used.
+pub struct TestDir(std::path::PathBuf);
+
+impl TestDir {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        // Short: a Unix socket's whole path has to fit in about a hundred bytes. The clock, because a
+        // process id comes back, and with it a folder an earlier run was killed in.
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.subsec_nanos());
+        let n = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("lv-{}-{since:x}-{n}", std::process::id()));
+        #[cfg_attr(not(unix), allow(unused_mut))]
+        let mut b = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+        b.create(&dir).expect("a test's folder");
+        Self(dir)
+    }
+
+    /// The path of `name` in the folder, as the engine's commands take it.
+    pub fn file(&self, name: &str) -> String {
+        self.0.join(name).to_string_lossy().into_owned()
+    }
+}
+
+/// In the place of [`std::env::temp_dir`]: a [`TestDir`] of the test that asks, the same each time it does,
+/// which goes when the test's thread ends. Not for a thread the test starts, whose folder would go with
+/// that thread.
+pub fn own_temp_dir() -> std::path::PathBuf {
+    thread_local! {
+        static OWN: TestDir = TestDir::new();
+    }
+    OWN.with(|dir| dir.to_path_buf())
+}
+
+impl std::ops::Deref for TestDir {
+    type Target = std::path::Path;
+    fn deref(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl AsRef<std::path::Path> for TestDir {
+    fn as_ref(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        // A worker the test started may still be closing a file: Windows deletes no open one.
+        for _ in 0..40 {
+            if std::fs::remove_dir_all(&self.0).is_ok() || !self.0.exists() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        eprintln!("left behind: {}", self.0.display());
+    }
+}
+
 /// How many shapes an SVG draws: its `<path>` elements and the basic shapes SVG export writes
 /// simple shapes as (`<rect>`, `<circle>`, `<ellipse>`, `<line>`, `<polyline>`, `<polygon>`).
 pub fn svg_shapes(svg: &str) -> usize {
@@ -107,6 +170,22 @@ pub fn catch_quiet<T>(f: impl FnOnce() -> T) -> Result<T, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_test_dir_is_new_each_time_and_goes_even_when_the_test_fails() {
+        let (a, b) = (super::TestDir::new(), super::TestDir::new());
+        assert_ne!(a.to_path_buf(), b.to_path_buf());
+        let (send, failed) = std::sync::mpsc::channel();
+        let test = std::thread::spawn(move || {
+            std::fs::write(a.join("a file"), b"x").unwrap();
+            send.send(a.to_path_buf()).unwrap();
+            // A failure without the message of a panic.
+            std::panic::resume_unwind(Box::new(()));
+        });
+        assert!(test.join().is_err());
+        assert!(!failed.recv().unwrap().exists());
+        assert!(b.is_dir());
+    }
+
     #[test]
     fn a_temp_dir_starts_empty_in_a_process_and_stays_for_later_calls() {
         let tag = "fresh-temp-dir";

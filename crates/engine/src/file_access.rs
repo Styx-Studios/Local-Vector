@@ -300,7 +300,7 @@ mod tests {
 
     /// A fresh folder holding `in` (read root), `out` (write root) and `outside`.
     fn folders(name: &str) -> (PathBuf, Arc<AutomationRoots>) {
-        let base = std::env::temp_dir().join(format!("vc-file-access-{name}-{}", std::process::id()));
+        let base = localvector_testkit::own_temp_dir().join(format!("vc-file-access-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         for d in ["in/sub", "out", "outside", "in2"] {
             std::fs::create_dir_all(base.join(d)).unwrap();

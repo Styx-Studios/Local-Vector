@@ -79,7 +79,7 @@ fn the_eps_options_dialog_needs_a_document() {
 /// and the procedure it ran in.
 #[test]
 fn opening_an_eps_that_reads_partly_says_why() {
-    let dir = std::env::temp_dir().join(format!("vc-eps-open-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-eps-open-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("partial.eps");
     std::fs::write(&path, "%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 100 100\n%%EndComments\n0 0 10 10 rectfill /p { frobnicate } def p\n%%EOF\n")

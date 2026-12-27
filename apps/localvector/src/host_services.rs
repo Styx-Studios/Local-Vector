@@ -75,11 +75,13 @@ fn file_dialog(request: &PickRequest, parent: &Parent) -> rfd::FileDialog {
     }
 }
 
-/// Before `request`'s dialog shows: a save dialog's folder (the Templates folder) may not exist yet.
-fn make_folder(request: &PickRequest) {
-    if let PickRequest::Save(FilePick { folder: Some(folder), .. }) = request {
-        let _ = std::fs::create_dir_all(folder);
+/// `request` right before its dialog shows, starting in a folder that is there: the Templates folder
+/// is made the first time.
+fn with_folder(mut request: PickRequest) -> PickRequest {
+    if let PickRequest::Open(pick) | PickRequest::Save(pick) = &mut request {
+        pick.folder = pick.folder.as_deref().and_then(fileio::make_dialog_folder);
     }
+    request
 }
 
 /// Show `dialog` for `request` (on the calling thread, until it closes) → the paths picked. On
@@ -89,7 +91,6 @@ fn make_folder(request: &PickRequest) {
 #[cfg(not(target_os = "macos"))]
 #[cfg_attr(windows, allow(unused_variables))]
 fn show_dialog(dialog: rfd::FileDialog, request: &PickRequest, parent: &Parent) -> Vec<String> {
-    make_folder(request);
     #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd"))]
     if let PickRequest::Save(pick) = request
         && let Some(answer) = portal_save::pick(pick, parent.as_deref())
@@ -108,6 +109,7 @@ fn show_dialog(dialog: rfd::FileDialog, request: &PickRequest, parent: &Parent) 
 /// Show the dialog for `request` over `parent` now → the paths picked.
 #[cfg(not(target_os = "macos"))]
 fn pick_now(request: PickRequest, parent: &Parent) -> Vec<String> {
+    let request = with_folder(request);
     show_dialog(file_dialog(&request, parent), &request, parent)
 }
 
@@ -161,6 +163,7 @@ fn write_file(path: &str, bytes: &[u8]) -> Result<(), String> {
 /// offers to kill the window as not responding (#592).
 #[cfg(not(target_os = "macos"))]
 fn start_pick(request: PickRequest, parent: &Parent, ui: &egui::Context) -> Option<std::sync::mpsc::Receiver<Vec<String>>> {
+    let request = with_folder(request);
     let dialog = file_dialog(&request, parent);
     let (tx, rx) = std::sync::mpsc::channel();
     let ui = ui.clone();
@@ -210,7 +213,7 @@ fn start_pick(request: PickRequest, parent: &Parent, ui: &egui::Context) -> Opti
             }
         })
         .ok()?;
-    make_folder(&request);
+    let request = with_folder(request);
     // The panel is built and the sheet is begun below, on the main thread (as it must).
     let dialog = dialog_for(rfd::AsyncFileDialog::new().parent(window), &request);
     let path = |f: &rfd::FileHandle| f.path().to_string_lossy().to_string();

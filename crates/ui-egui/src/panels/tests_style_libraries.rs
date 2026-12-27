@@ -129,7 +129,7 @@ fn the_window_menu_and_the_panel_open_every_library() {
 
 #[test]
 fn save_dialog_writes_user_libraries_that_the_window_menu_lists() {
-    let dir = std::env::temp_dir().join(format!("vc-style-libraries-{}", std::process::id()));
+    let dir = localvector_testkit::own_temp_dir().join(format!("vc-style-libraries-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let mut app = app();
     app.session.style_libraries.set_user_dir(Some(dir.to_string_lossy().to_string()));
