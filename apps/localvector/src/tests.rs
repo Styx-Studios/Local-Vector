@@ -6,6 +6,41 @@ fn main_answers_the_opengl_probe_first() {
     assert_eq!(craft_platform::graphics::main_answers_first(include_str!("main.rs")), Ok(()));
 }
 
+/// Both notices write the preferences and a copy of the changed document; an end that was called
+/// off writes nothing.
+#[test]
+fn the_end_of_the_session_saves_and_its_cancelling_does_not() {
+    use eframe::{SessionEndPhase, SessionEnding};
+    use localvector_engine::cmd::recovery::{MemoryStore, RecoveryStore};
+    let store = std::sync::Arc::new(MemoryStore::default());
+    let services = localvector_ui_egui::Services { recovery_store: Some(store.clone()), ..Default::default() };
+    let mut app = LocalvectorApp::new(localvector_engine::Session::new(), services);
+    app.session.prefs.autosave_recovery = false;
+    app.run("file.new", serde_json::json!({"width": 100, "height": 100})).unwrap();
+    app.run("shape.rectangle", serde_json::json!({"x": 0, "y": 0, "width": 50, "height": 50})).unwrap();
+    let copies = || store.list().unwrap().len();
+    let mut saves = 0;
+    app::end_session(&mut app, &SessionEnding::new(SessionEndPhase::Cancelled), |_| saves += 1);
+    assert_eq!((saves, copies()), (0, 0));
+    for (n, phase) in [SessionEndPhase::Query, SessionEndPhase::Ending].into_iter().enumerate() {
+        app::end_session(&mut app, &SessionEnding::new(phase), |_| saves += 1);
+        assert_eq!(saves, n + 1);
+        assert!(copies() > 0);
+    }
+}
+
+/// A preferences file that can't be written is an error, not a silence.
+#[test]
+fn preferences_that_cannot_be_saved_say_why() {
+    let dir = localvector_testkit::TestDir::new();
+    let file = dir.file("in the way");
+    std::fs::write(&file, "").unwrap();
+    let mut app = LocalvectorApp::new(localvector_engine::Session::new(), Default::default());
+    // Unlike what any other test of this process saved.
+    app.ui.toolbar = !app.ui.toolbar;
+    assert!(prefs::save_changes(&app, &file.join("ui.json")).is_err());
+}
+
 fn ui_state_with_prefs(engine_prefs: serde_json::Value) -> localvector_ui_egui::UiState {
     localvector_ui_egui::UiState { engine_prefs, ..Default::default() }
 }

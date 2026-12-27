@@ -116,7 +116,7 @@ fn note_failure(why: Option<String>) {
 }
 
 /// [`save_prefs`] to the file `p`.
-fn save_changes(app: &LocalvectorApp, p: &std::path::Path) -> std::io::Result<()> {
+pub(crate) fn save_changes(app: &LocalvectorApp, p: &std::path::Path) -> std::io::Result<()> {
     let mine = prefs_value(app)?;
     let base = saved_base();
     if base.as_ref().is_some_and(|b| same_lasting(b, &mine)) {
