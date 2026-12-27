@@ -1323,6 +1323,8 @@ fn remote_call_reports_nothing_sent_when_reconnect_is_refused() {
         }
     }
 
+    // `None` is less than any time: without this, runs that all used the old connection would pass.
+    assert!(!errors.is_empty(), "the bridge used the old connection in every run");
     assert!(took.last() < Some(&FAILED_CONNECT), "took {took:?}");
     for error in errors {
         assert!(error.contains("not reachable"), "{error}");
