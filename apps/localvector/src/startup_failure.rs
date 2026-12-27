@@ -1,10 +1,11 @@
 //! Telling the person why the app did not open, when there is no window to say it in.
 //!
 //! The Windows build has no console: an app opened from the Explorer or the Start menu that failed to
-//! start just wasn't there. The reason goes to a message box then, in the person's language, and always to
-//! the log. Whoever reads standard error (a terminal, a script, a program that drives the app through its
+//! start just wasn't there. The reason goes to a message box then, in the person's language, and to the log
+//! when this start has one (a refused command line opens none). Whoever reads standard error (a terminal, a script, a program that drives the app through its
 //! control channel) gets it there, and never a box that nobody would close.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use craft_platform::graphics::FailureText;
@@ -79,6 +80,9 @@ fn message(text: &FailureText, cause: Cause, why: &str, log: Option<&Path>) -> (
     (filled(&text.title), parts.join("\n\n"))
 }
 
+/// What the box says of an automation folder that can't be opened; the error itself names the folder.
+pub const ROOT_REFUSED: &str = "a folder that confines automation (--automation-read-root, --automation-write-root) can't be opened";
+
 /// Who hears of a start that failed.
 #[derive(Clone, Debug, Default)]
 pub struct Audience {
@@ -92,10 +96,26 @@ impl Audience {
     /// Tell the person that the app did not open. The caller logs `why`, which puts it on standard error
     /// too, so there is nothing to add for whoever reads that.
     pub fn tell(&self, cause: Cause, why: &str) {
-        if place(cfg!(windows), stderr_lost(), self.automated) == Place::Box {
+        self.tell_through(place(cfg!(windows), stderr_lost(), self.automated), cause, why, show);
+    }
+
+    fn tell_through(&self, place: Place, cause: Cause, why: &str, show: impl FnOnce(String, String)) {
+        if place == Place::Box {
             let (title, body) = message(&text(), cause, why, self.log.as_deref());
             show(title, body);
         }
+    }
+
+    /// The app refuses to start: `why` on standard error, and `shown` in the box, for a person who can't read
+    /// that. `shown` never holds an option's value, which may be a secret in the wrong place.
+    pub fn refuse(&self, why: &str, shown: &str) {
+        self.refuse_through(&mut std::io::stderr(), place(cfg!(windows), stderr_lost(), self.automated), why, shown, show);
+    }
+
+    fn refuse_through(&self, stderr: &mut impl Write, place: Place, why: &str, shown: &str, show: impl FnOnce(String, String)) {
+        // Not `eprintln!`, which panics when standard error is a closed pipe: nobody is left to tell then.
+        let _ = stderr.write_all(format!("localvector: {why}\n").as_bytes());
+        self.tell_through(place, Cause::Other, shown, show);
     }
 }
 
@@ -144,6 +164,20 @@ mod tests {
         assert!(!body.contains("in this file"), "no log, no word of one: {body}");
         let (_, body) = message(&text, Cause::Other, "the event loop", None);
         assert_eq!(body, "the event loop", "another failure isn't blamed on the video driver");
+    }
+
+    /// The box has the reason alone; standard error has all of it, for whoever reads it.
+    #[test]
+    fn a_refused_start_tells_a_person_without_a_console() {
+        let who = Audience::default();
+        let refused = |place: Place| {
+            let (mut stderr, mut boxes) = (Vec::<u8>::new(), Vec::<String>::new());
+            who.refuse_through(&mut stderr, place, "cannot open `C:/secret`", ROOT_REFUSED, |_, body| boxes.push(body));
+            assert_eq!(String::from_utf8(stderr).unwrap(), "localvector: cannot open `C:/secret`\n");
+            boxes
+        };
+        assert_eq!(refused(Place::Box), [ROOT_REFUSED]);
+        assert!(refused(Place::Stderr).is_empty());
     }
 
     /// Every phrase is in the catalogs of the languages the suite translates itself.

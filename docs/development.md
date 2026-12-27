@@ -49,7 +49,7 @@ By default Local Vector's own crates log at `info` and everything else at `warn`
 
 | Variable | Effect |
 |---|---|
-| `LOCALVECTOR_CONTROL_PORT` | Same as `--control <port>`, which overrides it; a value that isn't a port from 1 to 65535 stops the app. **A port that is already taken does too**: with the variable always set, a second window doesn't open, and the reason is on standard error |
+| `LOCALVECTOR_CONTROL_PORT` | Same as `--control <port>`, which overrides it; a value that isn't a port from 1 to 65535 stops the app. **A port that is already taken does too**: with the variable always set, a second window doesn't open, and the reason is on standard error, or in a message box when the app was opened on Windows without a console |
 | `LOCALVECTOR_CONTROL_TOKEN` | Same as `--control-token <token>`, which overrides it: the token control clients must send first (see [Control protocol](control-protocol.md#authentication)). Also read by `localvector-cli mcp`. Both programs take it out of their environment as they start |
 | `LOCALVECTOR_IN_WINDOW_MENUS` | Any value but empty or `0`: same as `--in-window-menus` (see [macOS: the menu bar](#macos-the-menu-bar)) |
 | `LOCALVECTOR_NO_PREFS` | No preferences read or written, no default Data Recovery folder and no log file, and no saved PDF presets or loaded ICC profiles kept (agents' test runs; also for `localvector-cli`) |

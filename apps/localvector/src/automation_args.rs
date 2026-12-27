@@ -126,6 +126,12 @@ pub fn split_token(args: Vec<String>) -> (Result<Option<Token>, String>, Vec<Str
     }
 }
 
+/// Whether `args` ask for a control channel on the command line, whatever port they give, if any: then a
+/// program started the app, or somebody at a terminal, and reads standard error.
+pub fn asks_for_control(args: &[String]) -> bool {
+    args.iter().any(|a| option_name(a) == "--control")
+}
+
 /// The name of `arg` when it is an option (`--…`) nobody took, rather than a file to open: one that
 /// exists under that name is a file. It stops the app ([`unknown_option_error`]): a mistyped
 /// `--automation-read-root` would leave the control channel unconfined.
@@ -242,6 +248,17 @@ mod tests {
         assert_eq!(control(&["--control", "7979"]), Ok(Some(7979)));
         assert_eq!(control(&["--control=65535"]), Ok(Some(65535)));
         assert_eq!(control(&["--control", "7979", "--control=7980"]), Err("--control given twice".into()));
+    }
+
+    /// A wrong port asks for the channel too.
+    #[test]
+    fn only_the_option_asks_for_control() {
+        for args in [&["--control", "7979"][..], &["a.svg", "--control=7979"], &["--control"], &["--control=no"], &["--what", "--control", "0"]] {
+            assert!(asks_for_control(&strings(args)), "{args:?}");
+        }
+        for args in [&["a.svg"][..], &[], &["--controls"], &["--control-token", CHOSEN], &["--what"]] {
+            assert!(!asks_for_control(&strings(args)), "{args:?}");
+        }
     }
 
     #[test]

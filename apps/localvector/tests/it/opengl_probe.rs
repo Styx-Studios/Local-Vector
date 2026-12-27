@@ -34,7 +34,8 @@ fn the_copy_that_tries_the_opengl_driver_answers_and_does_nothing_else() {
     assert_eq!(craft_platform::graphics::main_answers_first(include_str!("../../src/main.rs")), Ok(()));
     let profile = TestDir::new();
     let mut command = crate::program();
-    command.arg("--probe-opengl-driver").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    // A standard error that goes nowhere would have a refused start say so in a message box.
+    command.arg("--probe-opengl-driver").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     for folder in ["APPDATA", "LOCALAPPDATA", "USERPROFILE", "TEMP", "TMP"] {
         command.env(folder, profile.to_path_buf());
     }

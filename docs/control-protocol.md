@@ -6,7 +6,9 @@
 from 1 to 65535 (`--control=<port>` works too), given once; otherwise the app prints an error and exits
 before it starts. A port that is already taken, or a token that can't be set up, also stops the app before its
 window opens, with the reason on standard error; so it does when the port comes from
-`LOCALVECTOR_CONTROL_PORT`: with that variable always set, a second window doesn't open. After the [handshake](#authentication), one JSON
+`LOCALVECTOR_CONTROL_PORT`: with that variable always set, a second window doesn't open. On Windows, without
+`--control` on the command line and with a standard error that goes nowhere, the reason is in a message box, which waits
+for somebody to close it: a program that starts the app passes `--control`, or reads standard error. After the [handshake](#authentication), one JSON
 request per line:
 `{"id": 1, "method": "ui.inspect", "params": {}}` → `{"id": 1, "ok": true, "result": {...}}` or `{"id":1,"ok":false,"error":"..."}`.
 

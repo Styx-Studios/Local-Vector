@@ -219,7 +219,10 @@ opens the window, so that its probe tries the driver in another process first. O
 an adapter left out, with `WGPU_ADAPTER_NAME` or `WGPU_BACKEND`, and after a crash while listing. The probe has no public
 call for those; ask for one in `local-libs` instead of copying it.
 
-No failure to start ends in silence: `startup_failure.rs` says it in a window, in the app's language, and in the log.
+No failure to start ends in silence: `startup_failure.rs` says it on standard error and in the log. On Windows, where
+nobody reads standard error and no program drives the app, it says it in a message box too. A refused command line or
+control channel (`refuse_start`) opens no log, which would rotate away an open window's; an explicit `--control` counts
+as a program, a port from `LOCALVECTOR_CONTROL_PORT` alone doesn't. The box never shows an option's value.
 
 ### What closing keeps
 - **An update** (`closing.rs`, `holds_open_work`) waits while there is a changed document, a dialog or a file dialog, a

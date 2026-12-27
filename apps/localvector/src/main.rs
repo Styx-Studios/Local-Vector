@@ -191,12 +191,10 @@ fn open_log(logger: Option<&logging::AppLogger>) -> Option<std::path::PathBuf> {
 /// The exit code of a command line the app doesn't take, apart from any failure of the app itself.
 const BAD_USAGE: u8 = 2;
 
-/// The app doesn't start: `why`, on standard error alone. No log file is opened for it: that would rotate
-/// away the log of a window that is open. Whoever gives a wrong option, or asks for a control channel, is
-/// at a terminal or is a program, and reads standard error.
-fn refuse_start(why: &str, code: u8) -> std::process::ExitCode {
-    // Not `eprintln!`, which panics when standard error is a closed pipe: nobody is left to tell then.
-    let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("localvector: {why}\n").as_bytes());
+/// The app doesn't start: `why`, to whoever `who` is (`startup_failure::Audience::refuse`). No log file is
+/// opened for it: that would rotate away the log of a window that is open.
+fn refuse_start(who: &startup_failure::Audience, why: &str, code: u8) -> std::process::ExitCode {
+    who.refuse(why, why);
     std::process::ExitCode::from(code)
 }
 
@@ -241,12 +239,15 @@ fn main() -> std::process::ExitCode {
     let mut new_instance = false;
     let line = automation_args::CommandLine::new(std::env::args_os().skip(1));
     let (control_token, args) = automation_args::split_token(line.args);
+    // A port that comes from the environment alone says nothing about who started the app: with the variable
+    // always set, that is a person with a shortcut.
+    let refused = startup_failure::Audience { log: None, automated: automation_args::asks_for_control(&args) };
     let mut args = args.into_iter();
     while let Some(a) = args.next() {
         match roots_args.consume(&a, &mut args).and_then(|root| if root { Ok(true) } else { control.consume(&a, &mut args) }) {
             Ok(true) => continue,
             Ok(false) => {}
-            Err(e) => return refuse_start(&e, BAD_USAGE),
+            Err(e) => return refuse_start(&refused, &e, BAD_USAGE),
         }
         match a.as_str() {
             "--in-window-menus" => in_window_menus = true,
@@ -274,14 +275,14 @@ fn main() -> std::process::ExitCode {
     // After the whole list, so `--help` and `--version` win; before anything is opened, or handed to a
     // window that is already open.
     if let Some(why) = unknown {
-        return refuse_start(&why, BAD_USAGE);
+        return refuse_start(&refused, &why, BAD_USAGE);
     }
     files.extend(line.files);
     let automation_args::AutomationArgs { read_roots, write_roots, .. } = roots_args;
     // After the arguments: `--control` and `--version` win over a bad environment value.
     let channel = match automation_args::control_channel(control.port, std::env::var_os("LOCALVECTOR_CONTROL_PORT"), control_token) {
         Ok(channel) => channel,
-        Err(e) => return refuse_start(&e, BAD_USAGE),
+        Err(e) => return refuse_start(&refused, &e, BAD_USAGE),
     };
     // Before desktop services, so every start-up warning is recorded (`logging`).
     let logger = logging::install();
@@ -318,7 +319,11 @@ fn main() -> std::process::ExitCode {
         let write: Vec<&std::path::Path> = write_roots.iter().map(std::path::PathBuf::as_path).collect();
         match AutomationRoots::new(&read, &write) {
             Ok(roots) => roots,
-            Err(e) => return refuse_start(&e, 1),
+            // The error names the folder, which came with an option: the box doesn't.
+            Err(e) => {
+                refused.refuse(&e, startup_failure::ROOT_REFUSED);
+                return std::process::ExitCode::FAILURE;
+            }
         }
     };
     // Before the window, so that a taken port or a token that can't be set up stops the app here, with
@@ -327,7 +332,7 @@ fn main() -> std::process::ExitCode {
     let control = control_server::Control::new(token_variable);
     let requests = match open_control(&control, channel) {
         Ok(requests) => requests,
-        Err(e) => return refuse_start(&e, 1),
+        Err(e) => return refuse_start(&refused, &e, 1),
     };
     let control_handle = control.handle();
     // The log file lives in the settings directory, next to the preferences; opened once nothing but the
