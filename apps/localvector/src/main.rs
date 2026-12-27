@@ -338,7 +338,7 @@ fn main() -> std::process::ExitCode {
     // The log file lives in the settings directory, next to the preferences; opened once nothing but the
     // window can stop the start, since opening it rotates the logs. Records logged until now are written to
     // it first.
-    let audience = startup_failure::Audience { log: open_log(logger), automated: requests.is_some() };
+    let audience = startup_failure::Audience { log: open_log(logger), automated: refused.automated || requests.is_some() };
     let saved = read_prefs();
     let saved_window = saved.as_ref().and_then(|ui| ui.window);
     #[cfg(feature = "wgpu")]
