@@ -3248,6 +3248,7 @@ dependencies = [
  "raw-window-handle",
  "rfd",
  "serde_json",
+ "sha2 0.10.9",
  "smithay-clipboard",
  "socket2",
  "wayland-backend",

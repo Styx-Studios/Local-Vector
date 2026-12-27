@@ -90,6 +90,8 @@ impl eframe::App for App {
         }
     }
     fn on_exit(&mut self) {
+        #[cfg(not(target_os = "macos"))]
+        single_instance::refuse_more();
         file_access::unconfined(|| save_prefs(&self.app));
         end_before_teardown(self.frames, &self.control);
     }

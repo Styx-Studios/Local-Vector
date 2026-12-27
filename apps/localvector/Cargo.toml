@@ -28,6 +28,8 @@ craft-platform = { workspace = true, features = ["eframe"] }
 eframe = { workspace = true, features = ["clipboard", "default_fonts", "wayland", "x11"] }
 egui = { workspace = true }
 serde_json = { workspace = true }
+# The proof a launch gives the running app (src/single_instance.rs); already in the build through craft-update.
+sha2 = "0.10"
 log = { workspace = true }
 chrono = { workspace = true }
 
