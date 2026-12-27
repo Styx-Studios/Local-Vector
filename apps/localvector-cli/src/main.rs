@@ -345,8 +345,7 @@ fn convert(args: &[String]) -> Result<(), Fail> {
     let (mut scale, mut artboard, mut range, mut outline_text, mut replace_lossy, mut editing_data, mut preserve_editing) =
         (1.0f64, None::<u64>, None::<String>, false, false, false, false);
     let mut decimals = None::<u64>;
-    // Legacy `.ai` options, passed on as the export's own (`aiVersion`, `hiddenObjects`,
-    // `transparentImages`); the engine checks their values.
+    // Legacy `.ai` options, passed on as the export's own.
     let mut legacy: Vec<(&str, String)> = vec![];
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -360,13 +359,9 @@ fn convert(args: &[String]) -> Result<(), Fail> {
             "--replace-lossy" => replace_lossy = true,
             "--editing-data" => editing_data = true,
             "--preserve-editing" => preserve_editing = true,
-            "--ai-version" => legacy.push(("aiVersion", it.next().cloned().ok_or_else(|| Fail::usage("--ai-version needs 7 or pdf"))?)),
-            "--hidden-objects" => {
-                legacy.push(("hiddenObjects", it.next().cloned().ok_or_else(|| Fail::usage("--hidden-objects needs layer, omit or visible"))?))
-            }
-            "--transparent-images" => {
-                legacy.push(("transparentImages", it.next().cloned().ok_or_else(|| Fail::usage("--transparent-images needs flatten or omit"))?))
-            }
+            "--ai-version" => legacy.push(legacy_ai_option("aiVersion", it.next(), "--ai-version needs 7 or pdf")?),
+            "--hidden-objects" => legacy.push(legacy_ai_option("hiddenObjects", it.next(), "--hidden-objects needs layer, omit or visible")?),
+            "--transparent-images" => legacy.push(legacy_ai_option("transparentImages", it.next(), "--transparent-images needs flatten or omit")?),
             f if f.starts_with("--") => return Err(unknown_option("convert", f)),
             f => files.push(f.to_string()),
         }
@@ -429,6 +424,13 @@ fn convert(args: &[String]) -> Result<(), Fail> {
     }
     outln!("{r}");
     Ok(())
+}
+
+/// The export's `option` with the `value` the command line gives it; `needs` is the error without one that the
+/// engine takes.
+fn legacy_ai_option<'a>(option: &'a str, value: Option<&String>, needs: &str) -> Result<(&'a str, String), Fail> {
+    let value = value.filter(|v| localvector_engine::cmd::fileio::takes_legacy_ai_option(option, v));
+    value.map(|v| (option, v.clone())).ok_or_else(|| Fail::usage(needs))
 }
 
 /// Is `path` a `.ait` template? `file.saveAsTemplate` writes it; exports don't.

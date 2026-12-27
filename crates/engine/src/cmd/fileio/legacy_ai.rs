@@ -35,21 +35,34 @@ use std::sync::Arc;
 use localvector_color::BlendMode;
 use localvector_doc::{Document, ImageBlob, ImageObject, Node, NodeKind};
 use localvector_geom::{Anchor, FillRule, PathData, Point, Rect, SubPath};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::super::{Affine, EngineError, NodeId, Result, bad};
 use super::{ArtboardPick, Encoded, Format};
 
+/// Whether a save takes `value` for `option` (`aiVersion`, `hiddenObjects` or `transparentImages`), for a
+/// command line that refuses a wrong one before it opens anything.
+pub fn takes(option: &str, value: &str) -> bool {
+    let p = json!({ option: value });
+    // The command is for the errors' text, which nobody reads here.
+    version("", &p).is_ok() && hidden_objects("", &p).is_ok() && see_through("", &p).is_ok()
+}
+
+/// Is `p`'s `aiVersion` the legacy version 7? An unknown version is an error.
+fn version(cmd: &str, p: &Value) -> Result<bool> {
+    match p.get("aiVersion") {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::String(v)) if v.trim().is_empty() || v.eq_ignore_ascii_case("pdf") => Ok(false),
+        Some(Value::String(v)) if v.trim() == "7" => Ok(true),
+        Some(Value::Number(n)) if n.as_f64() == Some(7.0) => Ok(true),
+        Some(v) => Err(bad(cmd, format!("aiVersion {v}: \"pdf\" (PDF-compatible, the default) or \"7\" (legacy .ai, version 7)"))),
+    }
+}
+
 /// Does `p` ask a save in `f` for a legacy `.ai` file of version 7 (`aiVersion: "7"`)? An unknown
 /// version is an error, and so is version 7 for a `.ait` template, which is PDF-compatible only.
 pub(super) fn wanted(cmd: &str, f: &Format, p: &Value) -> Result<bool> {
-    let legacy = match p.get("aiVersion") {
-        None | Some(Value::Null) => false,
-        Some(Value::String(v)) if v.trim().is_empty() || v.eq_ignore_ascii_case("pdf") => false,
-        Some(Value::String(v)) if v.trim() == "7" => true,
-        Some(Value::Number(n)) if n.as_f64() == Some(7.0) => true,
-        Some(v) => return Err(bad(cmd, format!("aiVersion {v}: \"pdf\" (PDF-compatible, the default) or \"7\" (legacy .ai, version 7)"))),
-    };
+    let legacy = version(cmd, p)?;
     if legacy && f.id == "ait" {
         return Err(bad(cmd, "aiVersion 7 writes legacy .ai files; a .ait template is always PDF-compatible"));
     }

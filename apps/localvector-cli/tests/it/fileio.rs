@@ -191,10 +191,10 @@ fn convert_writes_legacy_ai_with_its_options() {
     .unwrap();
     assert!(r["warnings"].to_string().contains("hidden objects are left out"), "{r}");
     assert!(std::fs::read(&one).unwrap().starts_with(b"%!PS-Adobe-3.0"));
-    // A value the engine doesn't take is an error.
+    // A value the engine doesn't take is the command line's error.
     let bad = crate::program().args(["convert", &src, &tmp("bad.ai"), "--ai-version", "7", "--hidden-objects", "behind"]).output().unwrap();
-    assert!(!bad.status.success());
-    assert!(String::from_utf8_lossy(&bad.stderr).contains("hiddenObjects"), "{}", String::from_utf8_lossy(&bad.stderr));
+    assert_eq!(bad.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("--hidden-objects needs"), "{}", String::from_utf8_lossy(&bad.stderr));
 }
 
 /// convert and `run --export` write a `.ait` as Save as Template does: a PDF-compatible template of
