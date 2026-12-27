@@ -36,6 +36,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use localvector_doc::{Document, ImageBlob};
@@ -365,6 +366,9 @@ struct Own {
     hold: Option<Hold>,
     /// Held with a heartbeat (stores without locks).
     beats: bool,
+    /// Set by [`release`], which waits for no write: a copy still being written then is refused, and
+    /// takes back what it wrote ([`RecoveryJob::write`]). It would be offered at the next launch.
+    given_up: Arc<AtomicBool>,
 }
 
 /// The session's recovery store settings and its own area ([`crate::Session::recovery`]).
@@ -508,7 +512,7 @@ pub fn claim(s: &mut Session, store: &Arc<dyn RecoveryStore>) -> Result<String> 
                 (store.announce(&area), true)
             }
         };
-        s.recovery.own = Some(Own { store: store.clone(), area: area.clone(), hold, beats });
+        s.recovery.own = Some(Own { store: store.clone(), area: area.clone(), hold, beats, given_up: Arc::default() });
         return Ok(area);
     }
     Err(EngineError::Other("no free recovery area".into()))
@@ -520,7 +524,9 @@ pub fn release(s: &mut Session) {
         st.recovery = None;
     }
     s.recovery.names.clear();
-    let Some(Own { store, area, hold, .. }) = s.recovery.own.take() else { return };
+    let Some(Own { store, area, hold, given_up, .. }) = s.recovery.own.take() else { return };
+    // Before the entries are listed: what a write puts there later, it takes back itself.
+    given_up.store(true, Ordering::SeqCst);
     let mine = |n: &String| n.split_once('/').is_some_and(|(a, _)| a == area);
     for name in store.list().unwrap_or_default().iter().filter(|n| mine(n)) {
         let _ = store.remove(name);
@@ -537,7 +543,7 @@ pub fn leave(s: &mut Session) {
         st.recovery = None;
     }
     s.recovery.names.clear();
-    let Some(Own { store, area, hold, beats }) = s.recovery.own.take() else { return };
+    let Some(Own { store, area, hold, beats, .. }) = s.recovery.own.take() else { return };
     if beats {
         // Best effort: if the heartbeat stays, the copies are offered once it is stale.
         let _ = store.remove(&format!("{area}/{BEAT}"));
@@ -657,6 +663,24 @@ fn sweep(store: &dyn RecoveryStore, area: &str) {
     }
 }
 
+/// Why a copy is refused once its area was given up ([`release`]).
+const GIVEN_UP: &str = "its recovery area was given up meanwhile";
+
+/// Remove the entries `wrote` of `area`, given up while they were written, and the area with them.
+/// Best effort, like the rest of [`release`].
+fn take_back(store: &dyn RecoveryStore, area: &str, wrote: &[String]) {
+    for name in wrote {
+        let _ = store.remove(name);
+    }
+    // The write may have made the area again; one that somebody holds by now is theirs.
+    if !wrote.is_empty()
+        && let Ok(Lock::Held(hold)) = store.lock(area)
+    {
+        drop(hold);
+        store.remove_area(area);
+    }
+}
+
 fn read_meta(store: &dyn RecoveryStore, file: &str) -> Meta {
     store.read(&format!("{file}{META_EXT}")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
@@ -674,13 +698,16 @@ pub struct RecoveryJob {
     /// Later snapshots have higher numbers ([`Written`]).
     order: u64,
     written: Written,
+    /// The area's ([`Own::given_up`]).
+    given_up: Arc<AtomicBool>,
     meta: Meta,
     save: SaveJob,
 }
 
 impl RecoveryJob {
     /// Encode the snapshot and store it with its details and the images the area doesn't have
-    /// yet → `{file, title, bytes (the document's), imageBytes (images written now)}`.
+    /// yet → `{file, title, bytes (the document's), imageBytes (images written now)}`. An error, with
+    /// nothing left in the store, when the session gave its area up before the end.
     pub fn write(&self, store: &dyn RecoveryStore) -> std::result::Result<Value, String> {
         let doc = self.save.doc();
         // A linked image keeps its preview, as a save writes it.
@@ -700,19 +727,54 @@ impl RecoveryJob {
             meta.images.insert(key.clone(), ImageRef { mime: mime.into(), blob: blob.clone(), proxy });
             images.push((blob, data));
         }
-        let meta_bytes = serde_json::to_vec_pretty(&meta).map_err(|e| e.to_string())?;
         let area = self.file.split_once('/').map_or("", |(a, _)| a);
         let _turn = WRITES.lock().unwrap_or_else(|e| e.into_inner());
         if self.written.lock().unwrap_or_else(|e| e.into_inner()).get(&self.file).is_some_and(|newest| *newest > self.order) {
             // A later snapshot of the document is in the store already.
             return Ok(json!({ "file": self.file, "title": self.title, "bytes": 0, "imageBytes": 0 }));
         }
+        let mut wrote = vec![];
+        let stored = self.store_entries(store, area, &meta, images, bytes, &mut wrote);
+        // Looked at after the last write: a `release` that comes later finds the entries itself.
+        if self.is_given_up() {
+            take_back(store, area, &wrote);
+            return Err(GIVEN_UP.into());
+        }
+        let image_bytes = stored?;
+        self.written.lock().unwrap_or_else(|e| e.into_inner()).insert(self.file.clone(), self.order);
+        // Images this copy no longer shows, nor any other.
+        sweep(store, area);
+        Ok(json!({ "file": self.file, "title": self.title, "bytes": bytes.len(), "imageBytes": image_bytes }))
+    }
+
+    fn is_given_up(&self) -> bool {
+        self.given_up.load(Ordering::SeqCst)
+    }
+
+    /// Store the copy's entries, and note in `wrote` each one tried → the bytes of the images among them.
+    fn store_entries(
+        &self,
+        store: &dyn RecoveryStore,
+        area: &str,
+        meta: &Meta,
+        images: Vec<(String, &Arc<Vec<u8>>)>,
+        bytes: &[u8],
+        wrote: &mut Vec<String>,
+    ) -> std::result::Result<usize, String> {
+        let mut put = |name: String, bytes: &[u8]| {
+            if self.is_given_up() {
+                return Err(GIVEN_UP.to_string());
+            }
+            let written = store.write(&name, bytes);
+            wrote.push(name);
+            written
+        };
         let have: BTreeSet<String> = if images.is_empty() { BTreeSet::new() } else { store.list()?.into_iter().collect() };
         let mut image_bytes = 0;
         for (blob, data) in images {
             let name = format!("{area}/{blob}");
             if !have.contains(&name) {
-                store.write(&name, data)?;
+                put(name, data)?;
                 image_bytes += data.len();
             }
         }
@@ -726,14 +788,12 @@ impl RecoveryJob {
             for (k, r) in old {
                 both.images.entry(k).or_insert(r);
             }
-            store.write(&meta_name, &serde_json::to_vec_pretty(&both).map_err(|e| e.to_string())?)?;
+            put(meta_name.clone(), &serde_json::to_vec_pretty(&both).map_err(|e| e.to_string())?)?;
         }
-        store.write(&format!("{}{DOC_EXT}", self.file), bytes)?;
-        store.write(&meta_name, &meta_bytes)?;
-        self.written.lock().unwrap_or_else(|e| e.into_inner()).insert(self.file.clone(), self.order);
-        // Images this copy no longer shows, nor any other.
-        sweep(store, area);
-        Ok(json!({ "file": self.file, "title": self.title, "bytes": bytes.len(), "imageBytes": image_bytes }))
+        let meta_bytes = serde_json::to_vec_pretty(meta).map_err(|e| e.to_string())?;
+        put(format!("{}{DOC_EXT}", self.file), bytes)?;
+        put(meta_name, &meta_bytes)?;
+        Ok(image_bytes)
     }
 
     /// Does the copy hold the content of document `st`, as far as saving goes?
@@ -743,8 +803,12 @@ impl RecoveryJob {
 
     /// Once stored: the document (if still open) remembers the copy, so it isn't written again
     /// while unchanged and goes when the document is saved or closed. A document saved or closed
-    /// meanwhile has nothing left to recover: its copy goes at once.
+    /// meanwhile has nothing left to recover: its copy goes at once. One whose area was given up
+    /// since is gone already.
     pub fn finish(self, s: &mut Session) {
+        if self.is_given_up() {
+            return;
+        }
         let snapshot = self.save.snapshot().clone();
         let copy = RecoveryCopy { file: self.file.clone(), doc: snapshot };
         match s.document_mut(self.uid).filter(|st| st.is_dirty()) {
@@ -845,6 +909,8 @@ fn jobs_for(
     taken.extend(names.values().cloned());
     let native = fileio::format("vectorcraft").ok_or_else(|| EngineError::Other("no native format".into()))?;
     let saved = store.now();
+    // `claim` took the area above.
+    let given_up = s.recovery.own.as_ref().map(|own| own.given_up.clone()).unwrap_or_default();
     let mut out = vec![];
     for st in s.documents().iter().filter(|st| skip_reason(s, st).is_none()) {
         let title = st.title();
@@ -880,8 +946,8 @@ fn jobs_for(
             // Filled in as the copy is written.
             images: BTreeMap::new(),
         };
-        let order = ORDER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        out.push(RecoveryJob { uid: st.uid, file, title, order, written: s.recovery.written.clone(), meta, save });
+        let order = ORDER.fetch_add(1, Ordering::Relaxed);
+        out.push(RecoveryJob { uid: st.uid, file, title, order, written: s.recovery.written.clone(), given_up: given_up.clone(), meta, save });
     }
     s.recovery.names = names;
     Ok((out, skipped))

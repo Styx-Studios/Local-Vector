@@ -202,6 +202,31 @@ fn a_slow_disk_does_not_hold_the_session() {
     assert!(app.session.doc().unwrap().recovery.is_some());
 }
 
+/// The end of the session was called off with a copy on its way to a slow disk, and the person quits without
+/// saving: the copy that arrives later is not offered at the next launch.
+#[test]
+fn dont_save_goes_for_a_copy_still_being_written() {
+    let store = Arc::new(Disk::default());
+    let mut app = app_in(store.clone());
+    new_doc(&mut app, true);
+    let busy = store.busy.lock().unwrap();
+    assert_eq!(app.save_for_session_end(|_| {}), 1, "still being written");
+    app.run("app.quit", json!({})).unwrap();
+    app.ui.dialog.as_mut().expect("asked about the document").fields.insert("discard".into(), json!(true));
+    crate::dialogs::confirm(&mut app).unwrap();
+    assert_eq!(app.ui.status, "quit");
+    drop(app);
+    drop(busy);
+    // The copy's thread lets go of the store when it ends.
+    let start = Instant::now();
+    while Arc::strong_count(&store) > 1 {
+        assert!(start.elapsed() < Duration::from_secs(30), "the copy never ended");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(store.list().unwrap().is_empty());
+    assert!(next_launch(store).is_empty());
+}
+
 /// The timer's copy is on the worker, older than what the end of the session writes: whichever ends
 /// last, the newer one stays.
 #[test]

@@ -704,3 +704,68 @@ fn a_crash_between_a_copys_document_and_its_details_keeps_every_image() {
         assert_eq!(images_of(&s), images, "first copy: {first}");
     }
 }
+
+/// A folder whose writes of a document wait for the test, before and after.
+struct Paused {
+    inner: FolderStore,
+    at: std::sync::Barrier,
+}
+
+impl RecoveryStore for Paused {
+    fn list(&self) -> std::result::Result<Vec<String>, String> {
+        self.inner.list()
+    }
+    fn read(&self, name: &str) -> std::result::Result<Vec<u8>, String> {
+        self.inner.read(name)
+    }
+    fn write(&self, name: &str, bytes: &[u8]) -> std::result::Result<(), String> {
+        if name.ends_with(".vectorcraft") {
+            self.at.wait();
+            self.at.wait();
+        }
+        self.inner.write(name, bytes)
+    }
+    fn remove(&self, name: &str) -> std::result::Result<(), String> {
+        self.inner.remove(name)
+    }
+    fn location(&self) -> String {
+        self.inner.location()
+    }
+    fn areas(&self) -> std::result::Result<Vec<String>, String> {
+        self.inner.areas()
+    }
+    fn lock(&self, area: &str) -> std::result::Result<crate::cmd::recovery::Lock, String> {
+        self.inner.lock(area)
+    }
+    fn remove_area(&self, area: &str) {
+        self.inner.remove_area(area);
+    }
+}
+
+/// Quitting without saving while a copy is on its way: the copy stops, and leaves neither itself nor its
+/// area, which the next launch would offer.
+#[test]
+fn a_copy_of_an_area_given_up_is_refused_and_leaves_nothing() {
+    let dir = localvector_testkit::TestDir::new();
+    let paused = Arc::new(Paused { inner: FolderStore::new(dir.file("recovery")), at: std::sync::Barrier::new(2) });
+    let store: Arc<dyn RecoveryStore> = paused.clone();
+    let mut s = Session::new();
+    s.recovery.set_store(store.clone());
+    s.execute("file.new", &json!({"width": 200, "height": 100})).unwrap();
+    place_png(&mut s, "red.png", crate::tests_links::RED);
+    let (jobs, _) = cmd::recovery::jobs(&mut s, &store).unwrap();
+    let (work, to) = (jobs[0].clone(), store.clone());
+    let writing = std::thread::spawn(move || work.write(to.as_ref()));
+    // In the middle of the writing, its image stored already.
+    paused.at.wait();
+    assert!(!store.list().unwrap().is_empty());
+    cmd::recovery::forget_all(&mut s);
+    paused.at.wait();
+    assert!(writing.join().unwrap().is_err());
+    assert_eq!((store.list().unwrap(), store.areas().unwrap()), (vec![], vec![]));
+    // One that had not started stores nothing at all, and the document doesn't take it for its copy.
+    assert!(jobs[0].write(store.as_ref()).is_err());
+    assert!(store.areas().unwrap().is_empty());
+    jobs[0].clone().finish(&mut s);
+    assert!(s.doc().unwrap().recovery.is_none(), "the next interval copies it again");
+}
