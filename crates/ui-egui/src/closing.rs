@@ -77,9 +77,12 @@ impl LocalvectorApp {
         let hands = ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused();
         // A drag on the canvas, or a preview not applied yet.
         let drawing = self.session.in_interaction() || (self.session.tool_busy() && self.session.pointer_held());
-        // A dialog of the app or of the system, or the screen color sampler, waits for its answer.
-        let asking = self.ui.dialog.is_some() || self.file_dialog_open() || self.screen_sampler.is_some();
-        crate::unsaved::any_dirty(self) || working || hands || drawing || asking || self.controlled()
+        crate::unsaved::any_dirty(self) || working || hands || drawing || self.is_asking() || self.controlled()
+    }
+
+    /// Whether a dialog of the app or of the system, or the screen color sampler, waits for its answer.
+    pub(crate) fn is_asking(&self) -> bool {
+        self.ui.dialog.is_some() || self.file_dialog_open() || self.screen_sampler.is_some()
     }
 
     /// Is a request of the control channel still being carried out: input it has yet to inject, or a

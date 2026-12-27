@@ -52,6 +52,14 @@ impl Window {
         assert!(self.card() && crate::widgets::card_open(&self.ctx), "the card is up");
     }
 
+    /// Starts the check at start, which finds an update once the answer is sent to.
+    pub(crate) fn check(&mut self) -> std::sync::mpsc::Sender<()> {
+        let (found, wait) = std::sync::mpsc::channel();
+        updates_ui::find_for_test(&mut self.app, &self.dir, wait);
+        self.frame(vec![]);
+        found
+    }
+
     pub(crate) fn card(&self) -> bool {
         self.app.updates_rt.updater.as_ref().is_some_and(|u| u.prompt_open())
     }

@@ -230,7 +230,8 @@ as a program, a port from `LOCALVECTOR_CONTROL_PORT` alone doesn't. The box neve
   export, print, placement, trace, plug-in). Work that shows no progress for 10 minutes stops counting. Not seen:
   text being typed in a panel that floats in a window of its own, a loaded place cursor and the first point of a dimension.
 - **Under the update's card** no key acts on the app. A dialog of the app sends the card away first
-  (`updates_ui::step_aside`).
+  (`updates_ui::step_aside`), and no card comes up over a dialog or a file dialog: it waits for the answer
+  (`updates_ui::tick`).
 - **The end of the Windows session** (`App::on_session_end`) writes the preferences, with the window's place, and a
   recovery copy of every changed document, also with automatic recovery off. The preferences go first, and a
   recovery folder that doesn't answer holds up neither them nor the session. It asks nothing and waits at most 1.5 s at

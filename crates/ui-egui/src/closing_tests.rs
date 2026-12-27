@@ -507,6 +507,47 @@ fn the_offer_steps_aside_for_a_dialog_of_the_app() {
     assert!(!window.card(), "the question would be under the card");
 }
 
+/// A check that ends while the app or the system asks something: its offer waits for the answer, and is
+/// not lost.
+#[test]
+fn an_offer_waits_for_the_question_on_the_screen() {
+    for system in [false, true] {
+        let mut window = Window::new();
+        let found = window.check();
+        let (answer, paths) = channel();
+        if system {
+            let mut paths = Some(paths);
+            window.app.services.start_pick = Some(Box::new(move |_| paths.take()));
+            // It answers later.
+            let _ = window.app.run("file.open", json!({}));
+            assert!(window.app.file_dialog_open());
+        } else {
+            window.app.ui.dialog = Some(Dialog::new("newDocument", json!({})));
+        }
+        window.frame(vec![]);
+        found.send(()).unwrap();
+        // More than the check's thread needs to say so.
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(500) {
+            window.frame(vec![]);
+            assert!(!window.card(), "over the question (a file dialog: {system})");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if system {
+            // Cancelled.
+            answer.send(vec![]).unwrap();
+        } else {
+            window.app.ui.dialog = None;
+        }
+        let start = Instant::now();
+        while !window.card() {
+            assert!(start.elapsed() < Duration::from_secs(30), "the offer was lost (a file dialog: {system})");
+            window.frame(vec![]);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
 /// The card's button, over open work: nothing is installed.
 #[test]
 fn the_card_is_told_about_open_work() {
