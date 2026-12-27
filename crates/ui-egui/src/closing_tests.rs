@@ -208,7 +208,8 @@ fn a_slow_disk_does_not_hold_the_session() {
 fn an_older_copy_never_replaces_the_last_one() {
     let store = Arc::new(Disk::default());
     let shared: background::SharedWriteFn = Arc::new(|_: &str, _: &[u8]| Ok(()));
-    let mut app = LocalvectorApp::new(Session::new(), Services { recovery_store: Some(store.clone()), write_shared: Some(shared), ..Default::default() });
+    let mut app =
+        LocalvectorApp::new(Session::new(), Services { recovery_store: Some(store.clone()), write_shared: Some(shared), ..Default::default() });
     new_doc(&mut app, true);
     let recovery_store: Arc<dyn RecoveryStore> = store.clone();
     let (older, _) = localvector_engine::cmd::recovery::jobs(&mut app.session, &recovery_store).unwrap();

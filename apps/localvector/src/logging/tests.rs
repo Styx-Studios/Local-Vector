@@ -4,7 +4,8 @@ use std::time::{Duration, UNIX_EPOCH};
 
 fn temp_dir(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
-    let d = localvector_testkit::own_temp_dir().join(format!("localvector-logging-{tag}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let d =
+        localvector_testkit::own_temp_dir().join(format!("localvector-logging-{tag}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&d);
     d
 }

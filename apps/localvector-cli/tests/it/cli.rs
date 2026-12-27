@@ -264,7 +264,11 @@ fn a_wrong_command_line_ends_with_2_and_repeats_no_value() {
     let out = crate::program().arg(&stuck).output().unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.code() == Some(2) && err.contains("unknown subcommand `--tokn`") && !err.contains(SECRET), "{err}");
-    for args in [["run", "--scale", SECRET].as_slice(), &["run", "--cmd", "file.new", "--params", SECRET], &["run", "--cmd", "file.new", "--params", "\"a-secret-0123456789\""]] {
+    for args in [
+        ["run", "--scale", SECRET].as_slice(),
+        &["run", "--cmd", "file.new", "--params", SECRET],
+        &["run", "--cmd", "file.new", "--params", "\"a-secret-0123456789\""],
+    ] {
         let out = crate::program().args(args).stdin(Stdio::null()).output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.code() == Some(1) && err.contains(args[args.len() - 2]) && !err.contains(SECRET), "{args:?}: {err}");
@@ -497,8 +501,7 @@ fn automation_roots(base: &std::path::Path) {
 #[test]
 fn mcp_protocol_over_stdio() {
     use std::io::{BufRead, BufReader};
-    let mut child =
-        crate::program().args(["mcp", "--headless"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let mut child = crate::program().args(["mcp", "--headless"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let mut stdin = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut notes = vec![];

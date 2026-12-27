@@ -89,11 +89,7 @@ fn reach_setups() -> Vec<(String, Setup, craft_a11y::Options)> {
     palette.max_tabs = 20_000;
     out.push(("command palette".into(), Box::new(|app| app.ui.palette_open = true), palette));
     let dir = localvector_testkit::TestDir::new();
-    out.push((
-        "update card".into(),
-        Box::new(move |app| crate::updates_ui::offer_for_test(app, &dir)),
-        default(),
-    ));
+    out.push(("update card".into(), Box::new(move |app| crate::updates_ui::offer_for_test(app, &dir)), default()));
     out
 }
 

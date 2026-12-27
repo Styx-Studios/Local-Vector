@@ -598,7 +598,8 @@ fn only_a_graphics_failure_while_starting_up_restarts_without_the_adapter() {
 fn a_normal_exit_or_another_failure_does_not_restart() {
     let startup = Startup::default();
     assert_eq!(finish(Ok(Ok(())), &startup, false), Ok(()));
-    let none = || eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::CustomNativeAdapterSelectionError("no graphics adapter can show the window".into()));
+    let none =
+        || eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::CustomNativeAdapterSelectionError("no graphics adapter can show the window".into()));
     // No adapter was picked (none can show the window): the error is returned, nothing restarts.
     let failed = finish(Ok(Err(none())), &startup, false).unwrap_err();
     assert_eq!(failed.why, format!("WGPU error: Adapter selection failed: no graphics adapter can show the window ({HELP})"));

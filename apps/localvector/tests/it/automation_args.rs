@@ -8,14 +8,8 @@ fn rejects(args: &[&str], message: &str) {
 }
 
 fn rejects_with_env(args: &[&str], env: &[(&str, &str)], message: &str) {
-    let mut child = crate::program()
-        .args(args)
-        .envs(env.iter().copied())
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child =
+        crate::program().args(args).envs(env.iter().copied()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     // Long enough for the binary to start on a loaded machine (the workspace's other tests run
     // meanwhile), short enough to catch a desktop that started instead of exiting.
     let deadline = Instant::now() + Duration::from_secs(30);

@@ -38,11 +38,11 @@ macro_rules! out {
     }};
 }
 
+mod fail;
 /// The desktop app's CoreText font lister, shared: exports and MCP find the same fonts.
 #[cfg(target_os = "macos")]
 #[path = "../../localvector/src/mac_fonts.rs"]
 mod mac_fonts;
-mod fail;
 mod mcp_target;
 mod perf;
 /// The desktop app's settings folder, shared: exports and MCP read the same Fonts folder.
@@ -57,10 +57,10 @@ mod system_fonts;
 #[path = "../../localvector/src/windows_cores.rs"]
 mod windows_cores;
 
-use localvector_engine::file_access;
-use localvector_mcp::{Backend, Headless, Remote, Server};
 use craft_mcp::control_auth::option_name;
 use fail::Fail;
+use localvector_engine::file_access;
+use localvector_mcp::{Backend, Headless, Remote, Server};
 use mcp_target::Chosen;
 use serde_json::{Value, json};
 

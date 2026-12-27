@@ -367,9 +367,7 @@ impl Talk {
 
 /// `given` is the string `expected`, compared in constant time.
 fn same(given: Option<&Value>, expected: &str) -> bool {
-    given
-        .and_then(Value::as_str)
-        .is_some_and(|g| constant_time_eq(g.as_bytes(), expected.as_bytes()))
+    given.and_then(Value::as_str).is_some_and(|g| constant_time_eq(g.as_bytes(), expected.as_bytes()))
 }
 
 /// Replace `path` with `endpoint` at once (a temporary file renamed over it), readable only by the
