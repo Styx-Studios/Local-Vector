@@ -22,8 +22,12 @@ fn name() -> ChannelName {
 
 /// `mcp args`, deciding as a user of `tmp` with `default` as the suite's default address.
 fn choose_in(tmp: &TestTokenDir, default: &str, args: &[&str]) -> Result<Chosen, String> {
+    choose_or_fail(tmp, default, args).map_err(|e| e.to_string())
+}
+
+fn choose_or_fail(tmp: &TestTokenDir, default: &str, args: &[&str]) -> Result<Chosen, Fail> {
     let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
-    choose(&args, |name, connect, tokens| tmp.reach_app(name, connect, tokens, default, None)).map_err(|e| e.to_string())
+    choose(&args, |name, connect, tokens| tmp.reach_app(name, connect, tokens, default, None))
 }
 
 fn limits() -> AuthLimits {
@@ -134,7 +138,11 @@ fn the_token_flags_of_mcp_are_strict() {
     let unused = Silent::new();
     let port = unused.port();
     let root = tmp.path().to_string_lossy().into_owned();
-    let err = |args: &[&str]| choose_in(&tmp, &unused.addr(), args).err().unwrap_or_else(|| panic!("{args:?} must be refused"));
+    let err = |args: &[&str]| {
+        let refused = choose_or_fail(&tmp, &unused.addr(), args).err().unwrap_or_else(|| panic!("{args:?} must be refused"));
+        assert_eq!(refused.exit_code(), 2, "{args:?}: the command line is wrong");
+        refused.to_string()
+    };
     for (args, says) in [
         (&["--connect", &port, "--control-token", CHOSEN, "--control-token-file", "t"][..], "either"),
         (&["--connect", &port, "--control-token-file"], "needs a file"),
@@ -161,6 +169,8 @@ fn start_the_app_is_said_only_when_nothing_listens() {
     let err = |args: &[&str]| choose_in(&tmp, &unused.addr(), args).err().unwrap_or_else(|| panic!("{args:?} must fail"));
 
     let closed = Silent::new().port();
+    let failed = choose_or_fail(&tmp, &unused.addr(), &["--connect", &closed, "--control-token", CHOSEN]).unwrap_err();
+    assert_eq!(failed.exit_code(), 1, "the command line is right: {failed}");
     let nobody = err(&["--connect", &closed, "--control-token", CHOSEN]);
     assert!(nobody.starts_with(&format!("cannot connect to 127.0.0.1:{closed}: ")) && nobody.contains(HINT), "{nobody}");
 

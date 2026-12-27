@@ -304,7 +304,7 @@ fn commands(args: &[String]) -> Result<(), Fail> {
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--search" => search = Some(it.next().ok_or("--search needs text")?.clone()),
+            "--search" => search = Some(it.next().ok_or_else(|| Fail::usage("--search needs text"))?.clone()),
             other => return Err(unknown_option("commands", other)),
         }
     }
@@ -352,25 +352,29 @@ fn convert(args: &[String]) -> Result<(), Fail> {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--" => files.extend(it.by_ref().cloned()),
-            "--scale" | "-s" => scale = it.next().and_then(|v| v.parse().ok()).ok_or("--scale needs a number")?,
-            "--artboard" | "-a" => artboard = Some(it.next().and_then(|v| v.parse().ok()).ok_or("--artboard needs an index")?),
-            "--range" | "-r" => range = Some(it.next().cloned().ok_or("--range needs artboards such as 1-3,5")?),
+            "--scale" | "-s" => scale = it.next().and_then(|v| v.parse().ok()).ok_or_else(|| Fail::usage("--scale needs a number"))?,
+            "--artboard" | "-a" => artboard = Some(it.next().and_then(|v| v.parse().ok()).ok_or_else(|| Fail::usage("--artboard needs an index"))?),
+            "--range" | "-r" => range = Some(it.next().cloned().ok_or_else(|| Fail::usage("--range needs artboards such as 1-3,5"))?),
             "--outline-text" => outline_text = true,
-            "--decimals" => decimals = Some(it.next().and_then(|v| v.parse::<u64>().ok()).ok_or("--decimals needs a number")?),
+            "--decimals" => decimals = Some(it.next().and_then(|v| v.parse::<u64>().ok()).ok_or_else(|| Fail::usage("--decimals needs a number"))?),
             "--replace-lossy" => replace_lossy = true,
             "--editing-data" => editing_data = true,
             "--preserve-editing" => preserve_editing = true,
-            "--ai-version" => legacy.push(("aiVersion", it.next().cloned().ok_or("--ai-version needs 7 or pdf")?)),
-            "--hidden-objects" => legacy.push(("hiddenObjects", it.next().cloned().ok_or("--hidden-objects needs layer, omit or visible")?)),
-            "--transparent-images" => legacy.push(("transparentImages", it.next().cloned().ok_or("--transparent-images needs flatten or omit")?)),
+            "--ai-version" => legacy.push(("aiVersion", it.next().cloned().ok_or_else(|| Fail::usage("--ai-version needs 7 or pdf"))?)),
+            "--hidden-objects" => {
+                legacy.push(("hiddenObjects", it.next().cloned().ok_or_else(|| Fail::usage("--hidden-objects needs layer, omit or visible"))?))
+            }
+            "--transparent-images" => {
+                legacy.push(("transparentImages", it.next().cloned().ok_or_else(|| Fail::usage("--transparent-images needs flatten or omit"))?))
+            }
             f if f.starts_with("--") => return Err(unknown_option("convert", f)),
             f => files.push(f.to_string()),
         }
     }
-    let [input, output] = <[String; 2]>::try_from(files).map_err(|_| "convert needs IN and OUT")?;
+    let [input, output] = <[String; 2]>::try_from(files).map_err(|_| Fail::usage("convert needs IN and OUT"))?;
     let template = is_template(&output);
     if template && (artboard.is_some() || range.is_some()) {
-        return Err("a .ait template holds every artboard: --artboard and --range don't apply".into());
+        return Err(Fail::usage("a .ait template holds every artboard: --artboard and --range don't apply"));
     }
     let mut h = Headless::new();
     let opened = if editing_data {
@@ -447,7 +451,7 @@ fn info(args: &[String]) -> Result<(), Fail> {
         [dashes, file, ..] if dashes == "--" => file,
         [option, ..] if option.starts_with("--") && option != "--" => return Err(unknown_option("info", option)),
         [file, ..] if file != "--" => file,
-        _ => return Err("info needs a FILE".into()),
+        _ => return Err(Fail::usage("info needs a FILE")),
     };
     let mut h = Headless::new();
     let opened = h.call("app.open", json!({"path": file})).map_err(|e| format!("open {file}: {e}"))?;
@@ -498,7 +502,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
     let mut scale = 1.0;
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        let mut val = |what: &str| it.next().cloned().ok_or_else(|| format!("{a} needs {what}"));
+        let mut val = |what: &str| it.next().cloned().ok_or_else(|| Fail::usage(format!("{a} needs {what}")));
         match a.as_str() {
             "--in" | "-i" => input = Some(val("a file")?),
             "--cmd" | "-c" => {
@@ -507,20 +511,20 @@ fn run(args: &[String]) -> Result<(), Fail> {
             }
             "--params" | "-p" => {
                 let raw = val("JSON")?;
-                let p: Value = serde_json::from_str(&raw).map_err(|e| format!("--params isn't JSON: {e}"))?;
+                let p: Value = serde_json::from_str(&raw).map_err(|e| Fail::usage(format!("--params isn't JSON: {e}")))?;
                 if !p.is_object() {
-                    return Err("--params must be a JSON object".into());
+                    return Err(Fail::usage("--params must be a JSON object"));
                 }
                 match params_for.and_then(|i| steps.get_mut(i)) {
                     Some(Step::Cmd(_, params)) => *params = p,
-                    _ => return Err("--params must follow a --cmd".into()),
+                    _ => return Err(Fail::usage("--params must follow a --cmd")),
                 }
             }
             "--commands" | "--script" => {
                 let flag = a.clone();
                 let source = val("a file, or - for standard input")?;
                 if source == "-" && std::mem::replace(&mut stdin_read, true) {
-                    return Err(format!("{flag} - is given twice: standard input is read once").into());
+                    return Err(Fail::usage(format!("{flag} - is given twice: standard input is read once")));
                 }
                 let text = read_commands(&flag, &source)?;
                 let read = parse_commands(&flag, &source, &text, steps.len())?;
@@ -533,7 +537,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
             }
             "--scale" | "-s" => {
                 let raw = val("a number")?;
-                scale = raw.parse::<f64>().map_err(|_| "--scale needs a number")?;
+                scale = raw.parse::<f64>().map_err(|_| Fail::usage("--scale needs a number"))?;
             }
             other => return Err(unknown_option("run", other)),
         }
@@ -600,18 +604,18 @@ fn bench(args: &[String]) -> Result<(), Fail> {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--size" => {
-                let v = it.next().ok_or("--size needs WxH")?;
-                let (a, b) = v.split_once('x').ok_or("--size needs WxH")?;
-                w = a.parse().map_err(|_| "bad width")?;
-                h = b.parse().map_err(|_| "bad height")?;
+                let v = it.next().ok_or_else(|| Fail::usage("--size needs WxH"))?;
+                let (a, b) = v.split_once('x').ok_or_else(|| Fail::usage("--size needs WxH"))?;
+                w = a.parse().map_err(|_| Fail::usage("bad width"))?;
+                h = b.parse().map_err(|_| Fail::usage("bad height"))?;
             }
-            "--iters" => iters = it.next().and_then(|v| v.parse().ok()).ok_or("--iters needs a number")?,
+            "--iters" => iters = it.next().and_then(|v| v.parse().ok()).ok_or_else(|| Fail::usage("--iters needs a number"))?,
             "--" if file.is_none() => file = it.next().cloned(),
             f if file.is_none() && !f.starts_with("--") => file = Some(f.to_string()),
             other => return Err(unknown_option("bench", other)),
         }
     }
-    let file = file.ok_or("bench needs a FILE")?;
+    let file = file.ok_or_else(|| Fail::usage("bench needs a FILE"))?;
     let mut hl = Headless::new();
     hl.call("app.open", json!({ "path": file })).map_err(|e| format!("open {file}: {e}"))?;
     let doc = hl.session.doc().map_err(|e| e.to_string())?.doc.clone();

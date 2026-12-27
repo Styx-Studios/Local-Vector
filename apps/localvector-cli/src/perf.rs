@@ -358,7 +358,7 @@ pub fn run(args: &[String]) -> Result<(), crate::Fail> {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--deep" => want_deep = true,
-            "--paths" => n = it.next().and_then(|v| v.parse().ok()).ok_or("--paths needs a number")?,
+            "--paths" => n = it.next().and_then(|v| v.parse().ok()).ok_or_else(|| crate::Fail::usage("--paths needs a number"))?,
             other => return Err(crate::unknown_option("perf", other)),
         }
     }

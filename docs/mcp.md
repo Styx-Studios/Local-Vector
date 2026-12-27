@@ -1013,8 +1013,9 @@ localvector-cli run --cmd file.new --params '{"width":800,"height":600}' \
   --export star.vectorcraft
 ```
 
-`run` prints one JSON line per step (`open`, `cmd`, `export`) and exits non-zero on the first failure, naming the step
-(counting from 0, as `"$N"` references do) and its command. `--params` applies to the `--cmd` just before it. `run`
+`run` prints one JSON line per step (`open`, `cmd`, `export`) and exits with 1 on the first failure, naming the step
+(counting from 0, as `"$N"` references do) and its command. Like every subcommand, it exits with 2, before any step runs,
+when the command line itself is wrong. `--params` applies to the `--cmd` just before it. `run`
 also accepts the host commands `file.open`, `file.save`, `file.export`, `file.exportForScreens` and `tool.select`.
 `run --in`, `convert` and `info` read every format `document.open` reads (`localvector-cli --help` lists them).
 

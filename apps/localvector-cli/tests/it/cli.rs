@@ -271,7 +271,67 @@ fn a_wrong_command_line_ends_with_2_and_repeats_no_value() {
     ] {
         let out = crate::program().args(args).stdin(Stdio::null()).output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr);
-        assert!(out.status.code() == Some(1) && err.contains(args[args.len() - 2]) && !err.contains(SECRET), "{args:?}: {err}");
+        assert!(out.status.code() == Some(2) && err.contains(args[args.len() - 2]) && !err.contains(SECRET), "{args:?}: {err}");
+    }
+}
+
+/// An option without its value, or with one it can't have, and a file that is missing from the command line
+/// are the command line's fault as much as an unknown option.
+#[test]
+fn every_wrong_command_line_ends_with_2() {
+    for (args, says) in [
+        (&["commands", "--search"][..], "--search needs text"),
+        (&["convert"], "convert needs IN and OUT"),
+        (&["convert", "in.svg", "out.png", "--scale", "big"], "--scale needs a number"),
+        (&["convert", "in.svg", "out.png", "--artboard", "first"], "--artboard needs an index"),
+        (&["convert", "in.svg", "out.png", "--range"], "--range needs artboards"),
+        (&["convert", "in.svg", "out.svg", "--decimals", "-1"], "--decimals needs a number"),
+        (&["convert", "in.svg", "out.ai", "--ai-version"], "--ai-version needs"),
+        (&["convert", "in.svg", "out.ai", "--hidden-objects"], "--hidden-objects needs"),
+        (&["convert", "in.svg", "out.ai", "--transparent-images"], "--transparent-images needs"),
+        (&["convert", "in.svg", "out.ait", "--artboard", "0"], "every artboard"),
+        (&["info"], "info needs a FILE"),
+        (&["run", "--in"], "--in needs a file"),
+        (&["run", "--cmd"], "--cmd needs a command id"),
+        (&["run", "--cmd", "file.new", "--params"], "--params needs JSON"),
+        (&["run", "--cmd", "file.new", "--params", "[]"], "--params must be a JSON object"),
+        (&["run", "--params", "{}"], "--params must follow a --cmd"),
+        (&["run", "--commands", "-", "--commands", "-"], "standard input is read once"),
+        (&["run", "--scale", "big"], "--scale needs a number"),
+        (&["bench"], "bench needs a FILE"),
+        (&["bench", "in.svg", "--size"], "--size needs WxH"),
+        (&["bench", "in.svg", "--size", "100"], "--size needs WxH"),
+        (&["bench", "in.svg", "--size", "ax1"], "bad width"),
+        (&["bench", "in.svg", "--size", "1xa"], "bad height"),
+        (&["bench", "in.svg", "--iters", "many"], "--iters needs a number"),
+        (&["perf", "--paths", "many"], "--paths needs a number"),
+        (&["mcp", "--connect"], "--connect needs an address"),
+        (&["mcp", "--connect", "not-a-port"], "--connect needs an address"),
+        (&["mcp", "--connect", "1", "--headless"], "either --connect or --headless"),
+        (&["mcp", "--automation-read-root"], "needs a folder"),
+    ] {
+        let out = crate::program().args(args).stdin(Stdio::null()).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.code() == Some(2) && err.contains(says) && out.stdout.is_empty(), "{args:?}: {:?} {err}", out.status);
+    }
+}
+
+/// A command line that is right, and work that fails.
+#[test]
+fn work_that_fails_ends_with_1() {
+    let missing = tmp("never-written.svg");
+    let missing = missing.to_str().unwrap();
+    for args in [
+        &["info", missing][..],
+        &["convert", missing, "out.png"],
+        &["bench", missing],
+        &["run", "--in", missing],
+        &["run", "--commands", missing],
+        &["run", "--cmd", "nope.nothing"],
+        &["mcp", "--automation-read-root", missing],
+    ] {
+        let out = crate::program().args(args).stdin(Stdio::null()).output().unwrap();
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
     }
 }
 
@@ -295,15 +355,15 @@ fn a_name_that_is_not_unicode_is_an_error_not_a_panic() {
 /// After a `--` everything is a file, whatever its name.
 #[test]
 fn two_dashes_end_the_options() {
-    for (args, says) in [
-        (&["info", "--", "--help"][..], "open --help:"),
-        (&["bench", "--", "--iters"], "open --iters:"),
-        (&["convert", "--", "--in.svg", "out.png"], "open --in.svg:"),
-        (&["info", "--"], "info needs a FILE"),
+    for (args, code, says) in [
+        (&["info", "--", "--help"][..], 1, "open --help:"),
+        (&["bench", "--", "--iters"], 1, "open --iters:"),
+        (&["convert", "--", "--in.svg", "out.png"], 1, "open --in.svg:"),
+        (&["info", "--"], 2, "info needs a FILE"),
     ] {
         let out = crate::program().args(args).stdin(Stdio::null()).output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr);
-        assert!(out.status.code() == Some(1) && err.contains(says), "{args:?}: {err}");
+        assert!(out.status.code() == Some(code) && err.contains(says), "{args:?}: {err}");
     }
 }
 
