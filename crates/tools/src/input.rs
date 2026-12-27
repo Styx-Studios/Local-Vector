@@ -106,21 +106,6 @@ impl PointerEvent {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn backquote_json_defaults_false_and_decodes_true() {
-        let event = PointerEvent::new(PointerKind::Down, 10.0, 20.0);
-        let mut value = serde_json::to_value(event).unwrap();
-        value.as_object_mut().unwrap().remove("backquote");
-        assert!(!serde_json::from_value::<PointerEvent>(value.clone()).unwrap().backquote);
-        value["backquote"] = serde_json::json!(true);
-        assert!(serde_json::from_value::<PointerEvent>(value).unwrap().backquote);
-    }
-}
-
 /// Keys tools care about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ToolKey {
@@ -165,4 +150,19 @@ pub enum Action {
     SwitchTool(String),
     /// Call the tool's `notify` after the preceding actions ran (e.g. to pick up a created object).
     Notify(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backquote_json_defaults_false_and_decodes_true() {
+        let event = PointerEvent::new(PointerKind::Down, 10.0, 20.0);
+        let mut value = serde_json::to_value(event).unwrap();
+        value.as_object_mut().unwrap().remove("backquote");
+        assert!(!serde_json::from_value::<PointerEvent>(value.clone()).unwrap().backquote);
+        value["backquote"] = serde_json::json!(true);
+        assert!(serde_json::from_value::<PointerEvent>(value).unwrap().backquote);
+    }
 }

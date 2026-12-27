@@ -101,15 +101,6 @@ pub(crate) fn library_symbols(lib: &Arc<SymbolLibrary>) -> Rc<Thumbs> {
     MEMO.with(|m| m.borrow_mut().get(lib, 0, || Thumbs::of(&lib.doc)))
 }
 
-/// Symbol thumbnails' keys worked out and thumbnails rendered on this test thread.
-#[cfg(test)]
-pub(crate) mod counters {
-    thread_local! {
-        pub(crate) static KEYED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-        pub(crate) static RENDERED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    }
-}
-
 /// Symbol `name` of `doc` rendered `px` pixels wide: an instance at its natural size, alone on a
 /// copy of `doc` that keeps its resources (the symbols it nests, patterns, images, swatches,
 /// brushes, graphic styles) but none of its art.
@@ -558,6 +549,15 @@ pub(crate) fn window_menu() -> Vec<Item> {
         Item::Cmd("Save Symbols…", "ui.saveSymbolLibrary", Value::Null),
     ]);
     items
+}
+
+/// Symbol thumbnails' keys worked out and thumbnails rendered on this test thread.
+#[cfg(test)]
+pub(crate) mod counters {
+    thread_local! {
+        pub(crate) static KEYED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+        pub(crate) static RENDERED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
 }
 
 #[cfg(test)]
