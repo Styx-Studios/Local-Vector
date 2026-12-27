@@ -38,9 +38,11 @@ subst Local App => Local Vector
        - name: Formatting (workspace members only - libs/ and assets/craft-fonts keep their upstream style)
 
 @@ ci.yml | upstream-derived gates: clippy over default members; the repo gates run in the gates job; P5 (faster CI): tests through nextest (parallel across test binaries) and doctests in a step of their own
+         run: cargo xtask fmt
++      # --keep-going: one run shows the errors of every package, not only of the first that fails.
        - name: Clippy
 -        run: cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings
-+        run: cargo clippy --locked --all-targets -- -D warnings
++        run: cargo clippy --locked --all-targets --keep-going -- -D warnings
        - name: Build --locked
          run: cargo build --locked
 -      - name: Repository gates (assets, layers)
