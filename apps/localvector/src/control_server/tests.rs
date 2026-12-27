@@ -2,6 +2,7 @@
 //! channel behind the suite's gate. Every token lives in a `TestTokenDir`, removed when the test ends,
 //! never in the user's profile; no test reads `LOCALVECTOR_CONTROL_TOKEN` or port 7979.
 
+use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use craft_mcp::control_auth::testing::{TestTokenDir, accept_within};

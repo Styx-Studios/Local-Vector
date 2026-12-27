@@ -38,7 +38,7 @@ fn preferences_that_cannot_be_saved_say_why() {
     let mut app = LocalvectorApp::new(localvector_engine::Session::new(), Default::default());
     // Unlike what any other test of this process saved.
     app.ui.toolbar = !app.ui.toolbar;
-    assert!(prefs::save_changes(&app, &file.join("ui.json")).is_err());
+    assert!(prefs::save_changes(&app, &std::path::Path::new(&file).join("ui.json")).is_err());
 }
 
 fn ui_state_with_prefs(engine_prefs: serde_json::Value) -> localvector_ui_egui::UiState {

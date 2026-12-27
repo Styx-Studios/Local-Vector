@@ -700,7 +700,7 @@ fn a_start_that_showed_its_first_frame_or_ended_is_cleared() {
     // So does a start that ended before it picked an adapter.
     let first = Startup::default();
     first.track(&dir, None, false);
-    assert!(finish(Ok(Ok(())), &first).is_ok());
+    assert!(finish(Ok(Ok(())), &first, false).is_ok());
     drop(first);
     assert_eq!(next_start(&dir, false), LeftOut::default());
     let _ = std::fs::remove_dir_all(&dir);

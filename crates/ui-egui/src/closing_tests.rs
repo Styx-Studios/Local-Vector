@@ -425,7 +425,7 @@ fn a_rename_ends_when_the_card_comes_up() {
     let id = window.app.session.active().unwrap().doc.layers[0].id.0;
     window.app.run("window.panel", json!({"panel": "layers"})).unwrap();
     window.frame(vec![]);
-    let name = |window: &Window| window.app.session.active().unwrap().doc.layers[0].name.clone();
+    let name = |window: &Window| window.app.session.active().unwrap().doc.layers[0].name.clone().unwrap_or_default();
     window.ctx.data_mut(|d| d.insert_temp(egui::Id::unique("layers-rename"), (id, name(&window))));
     for _ in 0..3 {
         window.frame(vec![]);

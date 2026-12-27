@@ -267,8 +267,9 @@ struct Place(Arc<AtomicUsize>);
 
 impl Place {
     fn take(serving: &Arc<AtomicUsize>) -> Option<Self> {
-        let taken = serving.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < MAX_CLIENTS).then_some(n + 1));
-        taken.ok().map(|_| Self(Arc::clone(serving)))
+        // Counted first; one too many is dropped here, which gives its place back.
+        let place = Self(Arc::clone(serving));
+        (serving.fetch_add(1, Ordering::Relaxed) < MAX_CLIENTS).then_some(place)
     }
 }
 
