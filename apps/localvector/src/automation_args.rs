@@ -5,7 +5,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use craft_mcp::control_auth::{TOKEN_FILE_FLAG, Token, option_name, take_token_flag};
+use craft_mcp::control_auth::{TOKEN_FILE_FLAG, TOKEN_FLAG, Token, option_name, take_token_flag};
 
 /// The arguments, split at the first `--`: what follows it is files, whatever their names.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -126,10 +126,11 @@ pub fn split_token(args: Vec<String>) -> (Result<Option<Token>, String>, Vec<Str
     }
 }
 
-/// Whether `args` ask for a control channel on the command line, whatever port they give, if any: then a
-/// program started the app, or somebody at a terminal, and reads standard error.
-pub fn asks_for_control(args: &[String]) -> bool {
-    args.iter().any(|a| option_name(a) == "--control")
+/// Whether a program started the app, or somebody at a terminal, who reads standard error: `args`, the whole
+/// command line, have `--control` or `--control-token`, whatever comes with them, or the run is one without
+/// preferences (`LOCALVECTOR_NO_PREFS`).
+pub fn started_by_a_program(args: &[String], no_prefs: bool) -> bool {
+    no_prefs || args.iter().any(|a| matches!(option_name(a), "--control" | TOKEN_FLAG))
 }
 
 /// The name of `arg` when it is an option (`--…`) nobody took, rather than a file to open: one that
@@ -250,14 +251,25 @@ mod tests {
         assert_eq!(control(&["--control", "7979", "--control=7980"]), Err("--control given twice".into()));
     }
 
-    /// A wrong port asks for the channel too.
+    /// A wrong port, and a token without a port or a value, are a program's too.
     #[test]
-    fn only_the_option_asks_for_control() {
-        for args in [&["--control", "7979"][..], &["a.svg", "--control=7979"], &["--control"], &["--control=no"], &["--what", "--control", "0"]] {
-            assert!(asks_for_control(&strings(args)), "{args:?}");
+    fn what_says_that_a_program_started_the_app() {
+        let token = format!("{TOKEN_FLAG}={CHOSEN}");
+        for args in [
+            &["--control", "7979"][..],
+            &["a.svg", "--control=7979"],
+            &["--control"],
+            &["--control=no"],
+            &["--what", "--control", "0"],
+            &[TOKEN_FLAG, CHOSEN],
+            &["a.svg", &token],
+            &[TOKEN_FLAG],
+        ] {
+            assert!(started_by_a_program(&strings(args), false), "{args:?}");
         }
-        for args in [&["a.svg"][..], &[], &["--controls"], &["--control-token", CHOSEN], &["--what"]] {
-            assert!(!asks_for_control(&strings(args)), "{args:?}");
+        for args in [&["a.svg"][..], &[], &["--controls"], &[TOKEN_FILE_FLAG, "a file"], &["--what"]] {
+            assert!(!started_by_a_program(&strings(args), false), "{args:?}");
+            assert!(started_by_a_program(&strings(args), true), "{args:?} without preferences");
         }
     }
 

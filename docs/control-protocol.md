@@ -1,14 +1,15 @@
 # Control protocol
 
-> **Last updated:** 2026-12-26 · **Change:** Who can read the token file, the exit code of an unknown option, and the copies written when Windows ends the session; previously: Every connection proves the run's token first ([Authentication](#authentication)); previously: Confining file access refuses a `:` in a name after the drive on Windows, an NTFS alternate data stream such as `x.svg:evil` (#3604); previously: Object → Expand… dimmed while the selection has an appearance Expand Appearance expands (`object.expand.info`'s `appearance`, #3089); previously: brush library panels (`window.brushLibrary`, `window.brushLibrary.other`, `ui.saveBrushLibrary`); previously: Transform Each opens on the values it was last confirmed with; its Copy button confirms with `copy: true` (#1732); previously: panel docking on craft-ui's layout: `ui.docking`, the parameters of `window.panel.float` and `window.panel.dock`; previously: `ui.screenshot`'s 64 MiB inline-PNG cap and its path-plus-data downgrade; symbol library panels (`window.symbolLibrary`, `window.symbolLibrary.other`, `ui.saveSymbolLibrary`); synthetic input budgets (#1709); bounded transport waits (#1726).
+> **Last updated:** 2026-12-27 · **Change:** Who can read the token file, when a refused start shows a message box, the exit code of an unknown option, and the copies written when Windows ends the session; previously: Every connection proves the run's token first ([Authentication](#authentication)); previously: Confining file access refuses a `:` in a name after the drive on Windows, an NTFS alternate data stream such as `x.svg:evil` (#3604); previously: Object → Expand… dimmed while the selection has an appearance Expand Appearance expands (`object.expand.info`'s `appearance`, #3089); previously: brush library panels (`window.brushLibrary`, `window.brushLibrary.other`, `ui.saveBrushLibrary`); previously: Transform Each opens on the values it was last confirmed with; its Copy button confirms with `copy: true` (#1732); previously: panel docking on craft-ui's layout: `ui.docking`, the parameters of `window.panel.float` and `window.panel.dock`; previously: `ui.screenshot`'s 64 MiB inline-PNG cap and its path-plus-data downgrade; symbol library panels (`window.symbolLibrary`, `window.symbolLibrary.other`, `ui.saveSymbolLibrary`); synthetic input budgets (#1709); bounded transport waits (#1726).
 
 `localvector --control <port>` listens on `127.0.0.1:<port>` (loopback only). The port must be a number
 from 1 to 65535 (`--control=<port>` works too), given once; otherwise the app prints an error and exits
 before it starts. A port that is already taken, or a token that can't be set up, also stops the app before its
 window opens, with the reason on standard error; so it does when the port comes from
-`LOCALVECTOR_CONTROL_PORT`: with that variable always set, a second window doesn't open. On Windows, without
-`--control` on the command line and with a standard error that goes nowhere, the reason is in a message box, which waits
-for somebody to close it: a program that starts the app passes `--control`, or reads standard error. After the [handshake](#authentication), one JSON
+`LOCALVECTOR_CONTROL_PORT`: with that variable always set, a second window doesn't open. On Windows, with a
+standard error that goes nowhere, the reason is in a message box, which waits for somebody to close it. No box comes up
+with `--control` or `--control-token` on the command line, or with `LOCALVECTOR_NO_PREFS` set: a program that starts the
+app has one of them, or reads standard error. After the [handshake](#authentication), one JSON
 request per line:
 `{"id": 1, "method": "ui.inspect", "params": {}}` → `{"id": 1, "ok": true, "result": {...}}` or `{"id":1,"ok":false,"error":"..."}`.
 

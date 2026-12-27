@@ -238,10 +238,10 @@ fn main() -> std::process::ExitCode {
     let mut in_window_menus = std::env::var_os("LOCALVECTOR_IN_WINDOW_MENUS").is_some_and(|v| !v.is_empty() && v != "0");
     let mut new_instance = false;
     let line = automation_args::CommandLine::new(std::env::args_os().skip(1));
-    let (control_token, args) = automation_args::split_token(line.args);
     // A port that comes from the environment alone says nothing about who started the app: with the variable
     // always set, that is a person with a shortcut.
-    let refused = startup_failure::Audience { log: None, automated: automation_args::asks_for_control(&args) };
+    let refused = startup_failure::Audience { log: None, automated: automation_args::started_by_a_program(&line.args, !prefs_enabled()) };
+    let (control_token, args) = automation_args::split_token(line.args);
     let mut args = args.into_iter();
     while let Some(a) = args.next() {
         match roots_args.consume(&a, &mut args).and_then(|root| if root { Ok(true) } else { control.consume(&a, &mut args) }) {
