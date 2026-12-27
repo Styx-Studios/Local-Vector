@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use super::{Progress, STUCK};
 use crate::state::Dialog;
+use crate::test_window::Window;
 use crate::{LocalvectorApp, Services, background, recovery, updates_ui};
 
 /// A store in memory whose disk can be full, or slow.
@@ -132,14 +133,15 @@ fn a_complex_document_is_kept_too() {
     // Over the limit the preference has, without the time it takes to draw as much.
     let st = app.session.doc_mut().unwrap();
     let doc = Arc::make_mut(&mut st.doc);
-    let object = doc.layers[0].children().unwrap()[0].clone();
+    let layer = Arc::make_mut(&mut doc.layers[0]);
+    let object = layer.children().unwrap()[0].clone();
     let first = 1_000_000;
     let many = (0..=localvector_engine::cmd::recovery::COMPLEX_OBJECTS as u64).map(|n| {
         let mut object = object.clone();
         Arc::make_mut(&mut object).id = localvector_doc::NodeId(first + n);
         object
     });
-    doc.layers[0].children_mut().unwrap().extend(many);
+    layer.children_mut().unwrap().extend(many);
     app.run("file.recovery.save", json!({})).unwrap();
     assert_eq!(copies(store.as_ref()), 0, "the timer leaves it out");
     // As long as it takes: a debug build is slow.
@@ -328,81 +330,6 @@ fn an_update_waits_for_a_held_button_and_for_text_being_typed() {
     assert!(pass(vec![Event::PointerMoved(at), press(true)], false), "a button is down");
     assert!(!pass(vec![press(false)], false), "let go, as on the card's own button");
     assert!(pass(vec![], true), "a field has the keyboard");
-}
-
-/// The app's window without a system: each call of the frame, as eframe makes them.
-struct Window {
-    app: LocalvectorApp,
-    ctx: egui::Context,
-    dir: TestDir,
-}
-
-const SCREEN: egui::Vec2 = egui::vec2(1200.0, 800.0);
-
-impl Window {
-    /// With a rectangle selected on the canvas.
-    fn new() -> Self {
-        let mut app = LocalvectorApp::new(Session::new(), Services::default());
-        new_doc(&mut app, true);
-        let mut window = Self { app, ctx: egui::Context::default(), dir: TestDir::new() };
-        for _ in 0..3 {
-            window.frame(vec![]);
-        }
-        window
-    }
-
-    fn frame(&mut self, events: Vec<Event>) {
-        let mut raw = egui::RawInput { events, screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, SCREEN)), ..Default::default() };
-        self.app.raw_input_hook(&self.ctx, &mut raw);
-        let app = &mut self.app;
-        let mut out = self.ctx.run_ui(raw, |ui| {
-            app.tick(ui.ctx());
-            app.ui(ui);
-        });
-        out.textures_delta.clear();
-    }
-
-    /// Puts the card of an update up, unless it is.
-    fn offer(&mut self) {
-        if !self.card() {
-            updates_ui::offer_for_test(&mut self.app, &self.dir);
-        }
-        for _ in 0..3 {
-            self.frame(vec![]);
-        }
-        assert!(self.card() && crate::widgets::card_open(&self.ctx), "the card is up");
-    }
-
-    fn card(&self) -> bool {
-        self.app.updates_rt.updater.as_ref().is_some_and(|u| u.prompt_open())
-    }
-
-    fn press(&mut self, key: Key, modifiers: Modifiers) {
-        let event = |pressed| Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers };
-        self.frame(vec![Event::ModifiersChanged(modifiers), event(true)]);
-        self.frame(vec![event(false), Event::ModifiersChanged(Modifiers::NONE)]);
-        self.frame(vec![]);
-    }
-
-    /// What a key of the app could have changed.
-    fn state(&self) -> String {
-        let (app, st) = (&self.app, self.app.session.active().unwrap());
-        let dialog = app.ui.dialog.as_ref().map(|d| d.kind.clone());
-        format!(
-            "tool {}, undo {} redo {}, selected {}, dialog {dialog:?}, screen {}, panels {} {}, zoom {} center {:?}, palette {}, documents {}",
-            app.session.tool_id(),
-            st.history.undo.len(),
-            st.history.redo.len(),
-            st.selection.objects.len(),
-            app.ui.screen_mode,
-            app.ui.dock,
-            app.ui.toolbar,
-            app.views[0].zoom,
-            app.views[0].center,
-            app.ui.palette_open,
-            app.session.documents().len(),
-        )
-    }
 }
 
 /// Every kind of key the app takes: tools of one letter, Delete, arrows, Enter, Esc, Tab, chords.

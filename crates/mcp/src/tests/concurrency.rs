@@ -352,7 +352,7 @@ fn a_remote_call_stops_waiting_for_the_app_when_cancelled() {
     // An app that takes the request and never answers.
     let (done, held) = mpsc::channel::<()>();
     let app = std::thread::spawn(move || {
-        let (conn, _) = listener.accept().unwrap();
+        let conn = super::accept(&listener);
         let mut line = String::new();
         BufReader::new(conn.try_clone().unwrap()).read_line(&mut line).unwrap();
         // Hold the connection open until the test is done with it (or for `WAIT`).
@@ -386,17 +386,7 @@ fn calls_after_a_cancelled_one_get_their_own_reply() {
     let (arrived, arriving) = mpsc::channel::<()>();
     let mut remote = crate::Remote::connect(&addr).unwrap();
     let app = std::thread::spawn(move || {
-        listener.set_nonblocking(true).unwrap();
-        let deadline = Instant::now() + WAIT;
-        let mut conn = loop {
-            match listener.accept() {
-                Ok((conn, _)) => break conn,
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
-                Err(e) => panic!("nothing connected: {e}"),
-            }
-        };
-        conn.set_nonblocking(false).unwrap();
-        conn.set_read_timeout(Some(WAIT)).unwrap();
+        let mut conn = super::accept(&listener);
         let mut seen = vec![];
         for line in BufReader::new(conn.try_clone().unwrap()).lines() {
             let msg: Value = serde_json::from_str(&line.unwrap()).unwrap();

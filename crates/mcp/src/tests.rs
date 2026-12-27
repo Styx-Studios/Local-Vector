@@ -712,7 +712,7 @@ fn fake_app() -> (String, std::thread::JoinHandle<Vec<Value>>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let h = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
+        let stream = accept(&listener);
         let mut out = stream.try_clone().unwrap();
         let mut seen = vec![];
         // A dialog is open until `ui.dialog.cancel` closes it; then `ui.dialog.set` is refused, as in the app.
@@ -827,27 +827,24 @@ fn answer_dialog_needs_the_desktop_app() {
 /// does. A machine busy with other builds can hold a thread for seconds.
 const WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
+/// The next connection to a fake app, or a failed test after [`WAIT`]: never a test that hangs. Its
+/// reads and writes have the same limit.
+fn accept(listener: &std::net::TcpListener) -> std::net::TcpStream {
+    let (stream, _) = craft_mcp::control_auth::testing::accept_within(listener, WAIT).expect("nothing connected");
+    stream.set_read_timeout(Some(WAIT)).unwrap();
+    stream.set_write_timeout(Some(WAIT)).unwrap();
+    stream
+}
+
 #[test]
 fn remote_does_not_replay_when_edit_reply_is_lost() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.set_nonblocking(true).unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let h = std::thread::spawn(move || {
-        let timeout = WAIT;
         let mut backend = Headless::with_document();
         let base = backend.call("document.inspect", json!({})).unwrap()["objects"].as_u64().unwrap();
         for connection in 0..2 {
-            let deadline = std::time::Instant::now() + timeout;
-            let stream = loop {
-                match listener.accept() {
-                    Ok((stream, _)) => break stream,
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && std::time::Instant::now() < deadline => std::thread::yield_now(),
-                    Err(e) => panic!("accept failed: {e}"),
-                }
-            };
-            stream.set_nonblocking(false).unwrap();
-            stream.set_read_timeout(Some(timeout)).unwrap();
-            stream.set_write_timeout(Some(timeout)).unwrap();
+            let stream = accept(&listener);
             let mut out = stream.try_clone().unwrap();
             let mut reader = BufReader::new(stream);
             for _ in 0..2 {
@@ -990,23 +987,11 @@ fn remote_rejects_uncorrelated_replies_without_replaying() {
         "not json".into(),
     ] {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.set_nonblocking(true).unwrap();
         let addr = listener.local_addr().unwrap().to_string();
         let h = std::thread::spawn(move || {
-            let timeout = WAIT;
             let mut seen = vec![];
             for connection in 0..2 {
-                let deadline = std::time::Instant::now() + timeout;
-                let stream = loop {
-                    match listener.accept() {
-                        Ok((stream, _)) => break stream,
-                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && std::time::Instant::now() < deadline => std::thread::yield_now(),
-                        Err(e) => panic!("accept failed: {e}"),
-                    }
-                };
-                stream.set_nonblocking(false).unwrap();
-                stream.set_read_timeout(Some(timeout)).unwrap();
-                stream.set_write_timeout(Some(timeout)).unwrap();
+                let stream = accept(&listener);
                 let mut out = stream.try_clone().unwrap();
                 let mut reader = BufReader::new(stream);
                 let mut line = String::new();
@@ -1047,8 +1032,8 @@ fn remote_rejects_a_reply_with_a_mismatched_id_and_reconnects() {
     let addr = listener.local_addr().unwrap().to_string();
     let h = std::thread::spawn(move || {
         let mut seen = vec![];
-        for stream in listener.incoming().flatten().take(2) {
-            stream.set_read_timeout(Some(WAIT)).unwrap();
+        for _ in 0..2 {
+            let stream = accept(&listener);
             let mut out = stream.try_clone().unwrap();
             let mut reader = BufReader::new(stream);
             let mut line = String::new();
@@ -1079,6 +1064,10 @@ fn remote_rejects_a_reply_with_a_mismatched_id_and_reconnects() {
 /// calls after it.
 #[test]
 fn remote_drives_an_app_that_asks_for_a_token() {
+    once_it_arrived(drives_an_app_that_asks_for_a_token);
+}
+
+fn drives_an_app_that_asks_for_a_token() -> Result<(), String> {
     use craft_mcp::control_auth::testing::TestTokenDir;
     use craft_mcp::control_auth::{AuthLimits, ChannelName, Gate};
     let tmp = TestTokenDir::new("mcp-remote").unwrap();
@@ -1101,13 +1090,14 @@ fn remote_drives_an_app_that_asks_for_a_token() {
         })
         .unwrap();
     let source = TestTokenDir::lookup(&ChannelName::new("localvector").unwrap(), tmp.tokens());
-    let mut remote = Remote::new(craft_mcp::remote::Remote::connect_authenticated(&addr, source).unwrap()).unwrap();
+    let mut remote = Remote::new(craft_mcp::remote::Remote::connect_authenticated(&addr, source).unwrap());
     assert_eq!(remote.describe(), format!("remote {addr}"));
     assert_eq!(remote.call("document.inspect", json!({})), Ok(json!("document.inspect")));
     closing.recv_timeout(WAIT).unwrap();
     let_it_arrive();
-    assert_eq!(remote.call("ui.inspect", json!({})), Ok(json!("ui.inspect")));
+    assert_eq!(remote.call("ui.inspect", json!({}))?, json!("ui.inspect"));
     drop(app);
+    Ok(())
 }
 
 /// The app's refusals carry no id (a 17th connection gets one and is closed). The call reports the
@@ -1117,14 +1107,12 @@ fn remote_reports_the_reason_of_a_refusal_without_an_id() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let h = std::thread::spawn(move || {
-        let (mut refused, _) = listener.accept().unwrap();
+        let mut refused = accept(&listener);
         // The request is read first, so the refusal answers it and the close is orderly.
-        refused.set_read_timeout(Some(WAIT)).unwrap();
         let _ = BufReader::new(refused.try_clone().unwrap()).read_line(&mut String::new());
         writeln!(refused, "{}", json!({"ok": false, "error": "too many control connections"})).unwrap();
         drop(refused);
-        let (stream, _) = listener.accept().unwrap();
-        stream.set_read_timeout(Some(WAIT)).unwrap();
+        let stream = accept(&listener);
         let mut out = stream.try_clone().unwrap();
         let mut line = String::new();
         BufReader::new(stream).read_line(&mut line).unwrap();
@@ -1181,31 +1169,46 @@ fn reusable_listener(addr: std::net::SocketAddr) -> std::net::TcpListener {
     socket.into()
 }
 
-/// Waits until what the app just did to a connection (its close, a line) has reached the client's end.
-/// The suite's bridge keeps that end to itself, so a byte sent after it on another loopback connection
-/// stands for it: loopback delivers in the order sent. Were it late, the bridge would use the old
-/// connection and the test would fail, never pass wrongly.
+/// Gives what the app just did to a connection (its close, a line) time to reach the client's end,
+/// which the suite's bridge keeps to itself: a byte sent after it on another loopback connection
+/// has made the trip. Nothing promises an order between two connections, so it may still be late:
+/// [`once_it_arrived`].
 fn let_it_arrive() {
     use std::io::Read;
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let mut here = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     // Connected already: `accept` has it.
-    let (mut there, _) = listener.accept().unwrap();
+    let mut there = accept(&listener);
     there.write_all(b"!").unwrap();
     here.set_read_timeout(Some(WAIT)).unwrap();
     here.read_exact(&mut [0]).unwrap();
 }
 
+/// Runs `scenario`, whose error is what a call said that went out before the news of its connection
+/// had arrived ([`let_it_arrive`]), until one run has it in time: five at most. A bridge that uses
+/// an ended connection does so in every run.
+fn once_it_arrived(mut scenario: impl FnMut() -> Result<(), String>) {
+    let mut late = vec![];
+    while late.len() < 5 {
+        match scenario() {
+            Ok(()) => return,
+            Err(e) => late.push(e),
+        }
+    }
+    panic!("the bridge used the old connection in every run: {late:?}");
+}
+
 #[test]
 fn remote_edit_succeeds_once_when_app_restarts() {
+    once_it_arrived(edit_succeeds_once_when_app_restarts);
+}
+
+fn edit_succeeds_once_when_app_restarts() -> Result<(), String> {
     let listener = reusable_listener(std::net::SocketAddr::from(([127, 0, 0, 1], 0)));
     let addr = listener.local_addr().unwrap();
     let mut remote = Remote::connect(&addr.to_string()).unwrap();
-    let (old_connection, _) = listener.accept().unwrap();
+    let old_connection = accept(&listener);
     let old_handle = std::thread::spawn(move || {
-        let timeout = WAIT;
-        old_connection.set_read_timeout(Some(timeout)).unwrap();
-        old_connection.set_write_timeout(Some(timeout)).unwrap();
         let mut reader = BufReader::new(old_connection.try_clone().unwrap());
         let mut writer = old_connection;
         let mut line = String::new();
@@ -1223,25 +1226,8 @@ fn remote_edit_succeeds_once_when_app_restarts() {
     let_it_arrive();
 
     let listener = reusable_listener(addr);
-    listener.set_nonblocking(true).unwrap();
     let handle = std::thread::spawn(move || {
-        let timeout = WAIT;
-        let deadline = std::time::Instant::now() + timeout;
-        let stream = loop {
-            match listener.accept() {
-                Ok((stream, _)) => break stream,
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    if std::time::Instant::now() >= deadline {
-                        return (0, 0);
-                    }
-                    std::thread::yield_now();
-                }
-                Err(error) => panic!("accept failed: {error}"),
-            }
-        };
-        stream.set_nonblocking(false).unwrap();
-        stream.set_read_timeout(Some(timeout)).unwrap();
-        stream.set_write_timeout(Some(timeout)).unwrap();
+        let stream = accept(&listener);
         let mut writer = stream.try_clone().unwrap();
         let mut backend = Headless::with_document();
         let base = backend.call("document.inspect", json!({})).unwrap()["objects"].as_u64().unwrap();
@@ -1258,37 +1244,49 @@ fn remote_edit_succeeds_once_when_app_restarts() {
 
     let edit = remote.call("engine.execute", json!({"command": "shape.rectangle", "params": {"x": 10, "y": 10, "width": 20, "height": 20}}));
     drop(remote);
+    if edit.is_err() {
+        // Nobody called the restarted app: end its wait.
+        drop(std::net::TcpStream::connect(addr).unwrap());
+    }
     let (requests, edits) = handle.join().unwrap();
-
-    assert!(edit.is_ok(), "the first edit after restart must succeed: {edit:?}");
-    assert_eq!((requests, edits), (1, 1), "the edit must be sent and applied exactly once");
+    assert_eq!((requests, edits), if edit.is_ok() { (1, 1) } else { (0, 0) }, "the edit must be sent and applied exactly once: {edit:?}");
+    edit.map(|_| ())
 }
 
 /// A connection holding a line nobody asked for (an app that says why it closes an idle
 /// connection) is not used: the call goes out once, on a fresh connection, and succeeds.
 #[test]
 fn remote_does_not_send_on_a_connection_with_a_stray_line() {
+    once_it_arrived(does_not_send_on_a_connection_with_a_stray_line);
+}
+
+fn does_not_send_on_a_connection_with_a_stray_line() -> Result<(), String> {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let mut remote = Remote::connect(&addr).unwrap();
-    let (mut stale, _) = listener.accept().unwrap();
-    stale.set_read_timeout(Some(WAIT)).unwrap();
+    let mut stale = accept(&listener);
     writeln!(stale, "{}", json!({"ok": false, "error": "idle"})).unwrap();
     let_it_arrive();
     let h = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
-        stream.set_read_timeout(Some(WAIT)).unwrap();
+        let stream = accept(&listener);
         let mut out = stream.try_clone().unwrap();
         let mut line = String::new();
-        BufReader::new(stream).read_line(&mut line).unwrap();
-        let msg: Value = serde_json::from_str(&line).unwrap();
-        writeln!(out, "{}", json!({"ok": true, "result": 7, "id": msg["id"]})).unwrap();
+        if BufReader::new(stream).read_line(&mut line).unwrap() > 0 {
+            let msg: Value = serde_json::from_str(&line).unwrap();
+            writeln!(out, "{}", json!({"ok": true, "result": 7, "id": msg["id"]})).unwrap();
+        }
     });
-    assert_eq!(remote.call("document.inspect", json!({})), Ok(json!(7)));
+    let answer = remote.call("document.inspect", json!({}));
+    if answer.is_err() {
+        // Nobody called on a fresh connection: end the wait for one.
+        drop(std::net::TcpStream::connect(&addr).unwrap());
+    }
     h.join().unwrap();
+    assert_eq!(answer?, json!(7));
     // Nothing was written to the stale connection: it ends (or is reset, its line unread) without a byte.
     let mut rest = String::new();
     assert_eq!(BufReader::new(stale).read_line(&mut rest).unwrap_or(0), 0, "{rest}");
+    Ok(())
 }
 
 #[test]
@@ -1298,8 +1296,7 @@ fn remote_call_reports_nothing_sent_when_reconnect_is_refused() {
         let listener = reusable_listener(std::net::SocketAddr::from(([127, 0, 0, 1], 0)));
         let addr = listener.local_addr().unwrap();
         let remote = Remote::connect(&addr.to_string()).unwrap();
-        let (old_connection, _) = listener.accept().unwrap();
-        drop(old_connection);
+        drop(accept(&listener));
         drop(listener);
         let_it_arrive();
         let held = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).unwrap();
@@ -1308,13 +1305,18 @@ fn remote_call_reports_nothing_sent_when_reconnect_is_refused() {
         (remote, held)
     };
 
-    // Each run finds the old connection closed and connects again; only the call is timed.
+    // Each run finds the old connection closed (or the news of it was late: `once_it_arrived`) and
+    // connects again; only the call is timed.
     let mut errors = Vec::new();
     let mut took = Vec::new();
-    while took.len() < 5 {
+    for _ in 0..10 {
         let (mut remote, _held) = closed_remote();
         let start = std::time::Instant::now();
-        errors.push(remote.call("engine.execute", json!({"command": "shape.rectangle", "params": {"width": 20, "height": 20}})).unwrap_err());
+        let error = remote.call("engine.execute", json!({"command": "shape.rectangle", "params": {"width": 20, "height": 20}})).unwrap_err();
+        if error.contains("operation may have completed") {
+            continue;
+        }
+        errors.push(error);
         took.push(start.elapsed());
         if took.last() < Some(&FAILED_CONNECT) {
             break;

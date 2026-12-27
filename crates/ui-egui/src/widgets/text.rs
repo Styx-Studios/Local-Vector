@@ -26,6 +26,22 @@ pub(crate) fn focus_field(ui: &Ui, id: egui::Id, text: &str) {
     ui.memory_mut(|m| m.request_focus(id));
 }
 
+/// Forget what was typed in text field `id`: another item's text comes in while the field keeps the
+/// focus, which the field can't tell from an edit of its own, and Ctrl+Z would put the first item's
+/// text in the second. (A field without the focus finds that out by itself.)
+pub(crate) fn forget_typing(ctx: &egui::Context, id: egui::Id) {
+    if let Some(mut state) = egui::TextEdit::load_state(ctx, id) {
+        state.clear_undoer();
+        state.store(ctx, id);
+    }
+}
+
+/// Tell the text field drawn in `ui` with id salt `id` that a list beside it replaced `before` with
+/// `after`: one step of the field's own undo, not another item's text.
+pub(crate) fn record_pick(ui: &Ui, id: impl std::hash::Hash, before: &str, after: &str) {
+    egui::text_edit::TextEditState::record_edit(ui.ctx(), id_with(ui.scope_id(), id), before, after);
+}
+
 /// The key under which [`arm_field_focus`] keeps the armed field's id salt.
 fn armed_field_flag() -> egui::Id {
     egui::Id::unique("armed-field-focus")
@@ -236,6 +252,8 @@ pub(super) fn recessed_text(
     let mut buf: String = typed.unwrap_or_else(|| shown.to_string());
     if reshown {
         select_all(ui, id, &buf);
+    } else if editing && !followed {
+        forget_typing(ui.ctx(), id);
     }
     let kept = rows == 1 && shift_enter_keeps_focus(ui, id);
     // The box is exactly as tall as the other controls of a row (26 points a line), its text
@@ -382,14 +400,19 @@ pub fn text_presets_named(ui: &mut Ui, id: impl std::hash::Hash, name: Option<&s
         ui.spacing_mut().item_spacing.x = -1.0;
         out = text_field_named(ui, &id, name, Some(value), width - 19.0, 1);
         let resp = chevron_cell(ui, 26.0);
+        let mut picked = None;
         egui::Popup::menu(&resp).show(|ui| {
             ui.set_min_width(width - 10.0);
             for p in presets {
                 if ui.selectable_label(*p == value, *p).clicked() {
-                    out = Some((*p).to_string());
+                    picked = Some((*p).to_string());
                 }
             }
         });
+        if let Some(p) = &picked {
+            record_pick(ui, &id, value, p);
+        }
+        out = picked.or(out.take());
     });
     out
 }

@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use craft_mcp::control_auth::testing::TestTokenDir;
+use craft_mcp::control_auth::testing::{TestTokenDir, accept_within};
 use craft_mcp::control_auth::{BUSY_CONNECTIONS, ConnectError, REFUSED, TokenSource};
 use craft_mcp::remote::Remote;
 
@@ -30,18 +30,7 @@ fn line_timeouts() -> ConnectionTimeouts {
 
 /// The next connection to `listener`, or a failed test after [`WAIT`]: never a test that hangs.
 fn accept(listener: &TcpListener) -> TcpStream {
-    listener.set_nonblocking(true).unwrap();
-    let deadline = Instant::now() + WAIT;
-    loop {
-        match listener.accept() {
-            Ok((stream, _)) => {
-                stream.set_nonblocking(false).unwrap();
-                return stream;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
-            Err(e) => panic!("nothing connected: {e}"),
-        }
-    }
+    accept_within(listener, WAIT).expect("nothing connected").0
 }
 
 /// The gate's limits for a test: a refusal drains for 50 ms.
@@ -60,6 +49,7 @@ fn socket_fixture(
     let worker = std::thread::spawn(move || {
         let stream = accept(&listener);
         socket2::SockRef::from(&stream).set_send_buffer_size(4096).unwrap();
+        let stream = ControlStream::from(stream);
         let gate = Gate::with_limits(Token::generate().unwrap(), short_limits());
         let reader = BufReader::new(stream.try_clone().unwrap());
         serve_socket(&gate, reader, stream, timeouts, handle);
@@ -196,7 +186,7 @@ fn requests_read_ahead_with_the_token_are_served_and_expire() {
     let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     client.set_read_timeout(Some(WAIT)).unwrap();
     client.write_all(b"auth\n{\"id\":1,\"method\":\"inspect\"}\n{").unwrap();
-    let stream = accept(&listener);
+    let stream = ControlStream::from(accept(&listener));
     let (finished, done) = channel();
     let worker = std::thread::spawn(move || {
         let gate = Gate::with_limits(Token::generate().unwrap(), short_limits());
@@ -383,7 +373,7 @@ fn ten_inspect_replies_for_10000_objects_arrive_within_20_s() {
     want["id"] = json!(1);
     let want = format!("{want}\n");
     std::thread::spawn(move || {
-        let s = accept(&listener);
+        let s = ControlStream::from(accept(&listener));
         let read = s.try_clone().unwrap();
         serve_plain(read, s, |_, _| Some(reply.clone()));
     });

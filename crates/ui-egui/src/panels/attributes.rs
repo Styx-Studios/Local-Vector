@@ -18,6 +18,8 @@ use crate::widgets::{self, menu_item};
 const HIDE_OPTIONS: &str = "attr-hide-options";
 /// Panel state: the note field is hidden.
 const HIDE_NOTE: &str = "attr-hide-note";
+/// The URL field's id salt.
+const URL_FIELD: &str = "attr-url";
 const LABEL_W: f32 = 70.0;
 
 /// The panel's values and whether the targets hold paths (direction and fill rule apply),
@@ -112,10 +114,10 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
         widgets::label_row(ui, tl!("URL:"), LABEL_W, |ui| {
             ui.add_enabled_ui(has, |ui| {
                 let width = (ui.available_width() - 26.0).max(80.0);
-                if let Some(u) = widgets::text_field(ui, "attr-url", info.url.as_deref(), width, 1) {
+                if let Some(u) = widgets::text_field(ui, URL_FIELD, info.url.as_deref(), width, 1) {
                     set(app, json!({ "url": u }));
                 }
-                recent_urls(app, ui);
+                recent_urls(app, ui, info.url.as_deref().unwrap_or_default());
             });
         });
     }
@@ -133,8 +135,9 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
     }
 }
 
-/// The recent URLs button: a menu of the URLs given lately; picking one sets it.
-fn recent_urls(app: &mut LocalvectorApp, ui: &mut Ui) {
+/// The recent URLs button: a menu of the URLs given lately; picking one sets it, in the place of
+/// the one `shown` in the field beside it.
+fn recent_urls(app: &mut LocalvectorApp, ui: &mut Ui, shown: &str) {
     let resp = widgets::icon_button_enabled(ui, "chevron-down", tl!("Recent URLs"), false, !app.session.recent_urls.is_empty(), 20.0);
     let mut chosen = None;
     egui::Popup::menu(&resp).show(|ui| {
@@ -146,6 +149,7 @@ fn recent_urls(app: &mut LocalvectorApp, ui: &mut Ui) {
         }
     });
     if let Some(u) = chosen {
+        widgets::record_pick(ui, URL_FIELD, shown, &u);
         set(app, json!({ "url": u }));
     }
 }

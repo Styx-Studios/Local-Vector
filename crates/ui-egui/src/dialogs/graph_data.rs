@@ -357,6 +357,9 @@ fn body(app: &mut LocalvectorApp, ui: &mut egui::Ui, d: &mut Dialog) -> bool {
         let moved = keys.iter().find(|(m, k, _)| ui.input_mut(|i| i.consume_key(*m, *k))).map(|(_, _, mv)| *mv);
         if let Some(m) = moved {
             pick(d, step(sel(d), m));
+            // The entry box keeps the focus with another cell's text in it: Ctrl+Z there would
+            // bring back the text of the cell it left.
+            widgets::forget_typing(ui.ctx(), entry_id);
             ui.memory_mut(|mem| {
                 mem.request_focus(entry_id);
                 mem.move_focus(egui::FocusDirection::None);
@@ -372,6 +375,7 @@ fn body(app: &mut LocalvectorApp, ui: &mut egui::Ui, d: &mut Dialog) -> bool {
         });
         if let Some(text) = block {
             paste_block(d, &text);
+            widgets::forget_typing(ui.ctx(), entry_id);
         }
     }
     let mut action: Option<Action> = None;
@@ -450,6 +454,7 @@ fn body(app: &mut LocalvectorApp, ui: &mut egui::Ui, d: &mut Dialog) -> bool {
     });
     if let Some(to) = clicked {
         pick(d, to);
+        widgets::forget_typing(ui.ctx(), entry_id);
         ui.memory_mut(|mem| mem.request_focus(entry_id));
     }
     if let Some(f) = action
@@ -593,6 +598,43 @@ mod tests {
         assert_eq!(sel(app.ui.dialog.as_ref().unwrap()), (1, 1), "Shift+Tab: left");
         frame(&mut app, vec![key(egui::Key::ArrowUp, none)]);
         assert_eq!(sel(app.ui.dialog.as_ref().unwrap()), (0, 1), "Up");
+    }
+
+    /// Undo in the entry box is of the picked cell alone: the text of the cell the keys left would
+    /// go into this one.
+    #[test]
+    fn undo_in_the_entry_box_stays_in_its_cell() {
+        let (mut app, id) = app_with(",a,b\nQ1,1,2", "column");
+        open(&mut app).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        let frame = |app: &mut LocalvectorApp, events: Vec<egui::Event>| {
+            let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| super::super::show(app, ui.ctx()));
+            out.textures_delta.clear();
+        };
+        let key = |k: egui::Key, m: egui::Modifiers| egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: m };
+        let undo = |app: &mut LocalvectorApp| {
+            frame(app, vec![egui::Event::ModifiersChanged(egui::Modifiers::COMMAND), key(egui::Key::Z, egui::Modifiers::COMMAND)]);
+            frame(app, vec![egui::Event::ModifiersChanged(egui::Modifiers::NONE)]);
+            app.ui.dialog.as_ref().unwrap().str("entry")
+        };
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![egui::Event::Text("9".into())]);
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![key(egui::Key::Tab, egui::Modifiers::NONE)]);
+        frame(&mut app, vec![]);
+        assert_eq!(undo(&mut app), "b", "nothing was typed in this cell");
+        // What is typed here is undone here.
+        frame(&mut app, vec![egui::Event::Text("8".into())]);
+        frame(&mut app, vec![]);
+        assert!(app.ui.dialog.as_ref().unwrap().str("entry").contains('8'));
+        assert_eq!(undo(&mut app), "b");
+        // A block pasted over it isn't what was typed either.
+        frame(&mut app, vec![egui::Event::Paste("x\ty".into())]);
+        frame(&mut app, vec![]);
+        assert_eq!(undo(&mut app), "x");
+        assert_eq!(data(&mut app, id)["series"], json!(["a", "b"]), "not applied");
     }
 
     /// How many buttons (the sheet's cells and the window's own) Graph Data draws in the second of two

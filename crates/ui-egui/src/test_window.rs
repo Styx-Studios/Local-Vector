@@ -1,0 +1,85 @@
+//! The whole window without a system, for the tests: each call of a frame as eframe makes them, and
+//! the card of an update over it.
+
+use egui::{Event, Key, Modifiers, Pos2};
+use localvector_engine::Session;
+use localvector_testkit::TestDir;
+use serde_json::json;
+
+use crate::{LocalvectorApp, Services, updates_ui};
+
+/// The app's window without a system: each call of the frame, as eframe makes them.
+pub(crate) struct Window {
+    pub(crate) app: LocalvectorApp,
+    pub(crate) ctx: egui::Context,
+    dir: TestDir,
+}
+
+const SCREEN: egui::Vec2 = egui::vec2(1200.0, 800.0);
+
+impl Window {
+    /// With a rectangle selected on the canvas.
+    pub(crate) fn new() -> Self {
+        let mut app = LocalvectorApp::new(Session::new(), Services::default());
+        app.run("file.new", json!({"width": 200, "height": 100})).unwrap();
+        app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 50, "height": 20})).unwrap();
+        let mut window = Self { app, ctx: egui::Context::default(), dir: TestDir::new() };
+        for _ in 0..3 {
+            window.frame(vec![]);
+        }
+        window
+    }
+
+    pub(crate) fn frame(&mut self, events: Vec<Event>) {
+        let mut raw = egui::RawInput { events, screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, SCREEN)), ..Default::default() };
+        self.app.raw_input_hook(&self.ctx, &mut raw);
+        let app = &mut self.app;
+        let mut out = self.ctx.run_ui(raw, |ui| {
+            app.tick(ui.ctx());
+            app.ui(ui);
+        });
+        out.textures_delta.clear();
+    }
+
+    /// Puts the card of an update up, unless it is.
+    pub(crate) fn offer(&mut self) {
+        if !self.card() {
+            updates_ui::offer_for_test(&mut self.app, &self.dir);
+        }
+        for _ in 0..3 {
+            self.frame(vec![]);
+        }
+        assert!(self.card() && crate::widgets::card_open(&self.ctx), "the card is up");
+    }
+
+    pub(crate) fn card(&self) -> bool {
+        self.app.updates_rt.updater.as_ref().is_some_and(|u| u.prompt_open())
+    }
+
+    pub(crate) fn press(&mut self, key: Key, modifiers: Modifiers) {
+        let event = |pressed| Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers };
+        self.frame(vec![Event::ModifiersChanged(modifiers), event(true)]);
+        self.frame(vec![event(false), Event::ModifiersChanged(Modifiers::NONE)]);
+        self.frame(vec![]);
+    }
+
+    /// What a key of the app could have changed.
+    pub(crate) fn state(&self) -> String {
+        let (app, st) = (&self.app, self.app.session.active().unwrap());
+        let dialog = app.ui.dialog.as_ref().map(|d| d.kind.clone());
+        format!(
+            "tool {}, undo {} redo {}, selected {}, dialog {dialog:?}, screen {}, panels {} {}, zoom {} center {:?}, palette {}, documents {}",
+            app.session.tool_id(),
+            st.history.undo.len(),
+            st.history.redo.len(),
+            st.selection.objects.len(),
+            app.ui.screen_mode,
+            app.ui.dock,
+            app.ui.toolbar,
+            app.views[0].zoom,
+            app.views[0].center,
+            app.ui.palette_open,
+            app.session.documents().len(),
+        )
+    }
+}

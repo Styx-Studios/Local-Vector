@@ -285,7 +285,7 @@ fn mcp(args: &[String], token_variable: Option<OsString>) -> Result<(), Fail> {
             }
             Box::new(with_stores(Headless::with_document()))
         }
-        Chosen::App(app) => Box::new(Remote::new(app).map_err(|e| format!("cannot start the bridge to the app: {e}"))?),
+        Chosen::App(app) => Box::new(Remote::new(app)),
     };
     eprintln!("localvector-cli: MCP server on stdio ({})", backend.describe());
     // The binary owns the logger, not the library: installing one here keeps an embedder that

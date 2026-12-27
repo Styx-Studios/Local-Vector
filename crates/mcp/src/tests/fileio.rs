@@ -100,7 +100,7 @@ fn recording_app() -> (String, std::thread::JoinHandle<Vec<Value>>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let h = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
+        let stream = super::accept(&listener);
         let mut out = stream.try_clone().unwrap();
         let mut seen = vec![];
         for line in BufReader::new(stream).lines() {

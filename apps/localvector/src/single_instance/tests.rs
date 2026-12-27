@@ -1,8 +1,12 @@
 use std::sync::mpsc;
 
+use craft_mcp::control_auth::testing::accept_within;
 use localvector_testkit::TestDir;
 
 use super::*;
+
+/// How long a test waits for a connection that never comes.
+const WAIT: Duration = Duration::from_secs(20);
 
 /// A fresh folder with a file in it, and the endpoint file's path there.
 fn folder() -> (PathBuf, TestDir, String) {
@@ -140,8 +144,11 @@ fn a_window_that_is_closing_takes_no_files() {
 #[test]
 fn a_stale_endpoint_file_is_ignored_and_replaced() {
     let (path, _dir, file) = folder();
-    // No listener on the recorded port any more.
-    let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port();
+    // Nobody listens on the recorded port any more: held here without listening, so no other program
+    // can take it.
+    let held = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).unwrap();
+    held.bind(&std::net::SocketAddr::from((Ipv4Addr::LOCALHOST, 0)).into()).unwrap();
+    let port = held.local_addr().unwrap().as_socket().unwrap().port();
     write_endpoint(&path, &json!({ "port": port, "key": "k" })).unwrap();
     assert!(forward(&path, std::slice::from_ref(&file)).is_err());
     // A listener that doesn't hold the key gets neither it nor the paths, whatever it answers.
@@ -149,7 +156,7 @@ fn a_stale_endpoint_file_is_ignored_and_replaced() {
     let port = impostor.local_addr().unwrap().port();
     write_endpoint(&path, &json!({ "port": port, "key": "the key" })).unwrap();
     let heard = std::thread::spawn(move || {
-        let mut talk = Talk::new(impostor.accept().unwrap().0, CLIENT_TIMEOUT).unwrap();
+        let mut talk = Talk::new(accept_within(&impostor, WAIT).unwrap().0, CLIENT_TIMEOUT).unwrap();
         talk.write(&json!({ "challenge": "c" })).unwrap();
         let answer = talk.read().unwrap();
         // The launch's own proof, sent back.

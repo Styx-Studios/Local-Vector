@@ -91,6 +91,8 @@ use tests::{
     synthetic as tests_synthetic, sysclip as tests_sysclip,
 };
 #[cfg(test)]
+mod field_undo_tests;
+#[cfg(test)]
 mod narrow_tests;
 #[cfg(test)]
 mod shell_tests;
@@ -98,6 +100,8 @@ mod shell_tests;
 mod system_tests;
 #[cfg(test)]
 mod tab_reach_tests;
+#[cfg(test)]
+mod test_window;
 #[cfg(test)]
 mod tests;
 

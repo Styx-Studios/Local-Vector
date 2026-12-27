@@ -200,10 +200,9 @@ impl LocalvectorApp {
             raw.events.insert(0, egui::Event::ModifiersChanged(self.host_modifiers));
         }
         // Typed in the other window before the card of an update came up in this one: the card
-        // would take them for its own.
+        // would take them for its own. A key let go still is.
         if !self.forwarded.is_empty() && crate::widgets::card_open(ctx) {
-            self.forwarded.clear();
-            self.forwarded_modifiers = None;
+            self.forwarded.retain(|e| matches!(e, egui::Event::Key { pressed: false, .. }));
         }
         self.forwarded_frame = !self.forwarded.is_empty();
         if !self.forwarded.is_empty() {
