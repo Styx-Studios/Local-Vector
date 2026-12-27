@@ -233,8 +233,9 @@ as a program, a port from `LOCALVECTOR_CONTROL_PORT` alone doesn't. The box neve
   (`updates_ui::step_aside`), and no card comes up over a dialog or a file dialog: it waits for the answer
   (`updates_ui::tick`).
 - **The end of the Windows session** (`App::on_session_end`) writes the preferences, with the window's place, and a
-  recovery copy of every changed document, also with automatic recovery off. The preferences go first, and a
-  recovery folder that doesn't answer holds up neither them nor the session. It asks nothing and waits at most 1.5 s at
+  recovery copy of every changed document, also with automatic recovery off. The copies start
+  before the preferences, whose folder may hang, unless the recovery folder doesn't answer in 0.2 s: it then comes
+  after them, and holds up neither them nor the session. It asks nothing and waits at most 1.5 s at
   each of the two notices (Windows gives about 5 s in all). It loses: text typed and not applied, exports, prints, traces
   and plug-ins under way, documents without a recovery folder or with one that doesn't answer, and a copy too large to be written before Windows ends
   the process (the copy before it stays).

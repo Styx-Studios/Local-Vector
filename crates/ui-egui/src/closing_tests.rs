@@ -237,6 +237,46 @@ fn a_recovery_folder_that_is_gone_holds_neither_the_preferences_nor_the_session(
     assert_eq!(copies(store.as_ref()), 1);
 }
 
+/// The settings are on a network that is gone and the recovery folder on a good disk: the copies are written
+/// while the preferences hang.
+#[test]
+fn preferences_that_hang_do_not_keep_the_copies_from_being_written() {
+    let copied_meanwhile = || {
+        let store = Arc::new(MemoryStore::default());
+        let mut app = app_in(store.clone());
+        new_doc(&mut app, true);
+        let mut copied = false;
+        app.save_for_session_end(|_| {
+            let start = Instant::now();
+            while !copied && start.elapsed() < Duration::from_secs(2) {
+                std::thread::sleep(Duration::from_millis(10));
+                copied = copies(store.as_ref()) == 1;
+            }
+        });
+        copied
+    };
+    // The folder has a fifth of a second to answer: a busy machine may need another go.
+    assert!((0..5).any(|_| copied_meanwhile()), "the copies wait for the preferences");
+}
+
+/// The recovery folder doesn't answer in time to go first: its copies come after the preferences, in the same
+/// notice.
+#[test]
+fn a_recovery_folder_that_answers_late_gets_its_copies_after_the_preferences() {
+    let store = Arc::new(Disk::default());
+    let mut app = app_in(store.clone());
+    new_doc(&mut app, true);
+    store.gone.store(true, Ordering::SeqCst);
+    let mut before = None;
+    app.save_for_session_end(|_| {
+        before = Some(copies(&store.copies));
+        store.gone.store(false, Ordering::SeqCst);
+    });
+    assert_eq!(before, Some(0), "the preferences are written first");
+    app.finish_last_copies(Some(Instant::now() + Duration::from_secs(30)));
+    assert_eq!(copies(store.as_ref()), 1);
+}
+
 /// The end of the session was called off with a copy on its way to a slow disk, and the person quits without
 /// saving: the copy that arrives later is not offered at the next launch.
 #[test]

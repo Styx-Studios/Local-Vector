@@ -25,6 +25,10 @@ const STUCK: Duration = Duration::from_secs(10 * 60);
 /// process lives.
 const SESSION_END_WAIT: Duration = Duration::from_millis(1500);
 
+/// How long, of that time, the preferences wait for the recovery folder to answer, so that the copies start
+/// before them.
+const FOLDER_FIRST: Duration = Duration::from_millis(200);
+
 /// This module's state in the app.
 #[derive(Default)]
 pub(crate) struct Closing {
@@ -124,19 +128,23 @@ impl LocalvectorApp {
     pub fn save_for_session_end(&mut self, save_preferences: impl FnOnce(&mut Self)) -> usize {
         let deadline = Instant::now() + SESSION_END_WAIT;
         self.finish_last_copies(None);
-        // The preferences first: starting the copies reads the recovery folder and takes an area in it here,
-        // on the UI thread, with no limit of time. A folder on a network that is gone may never answer, so it
-        // is asked on a thread of its own meanwhile. A panic in one part (a bug, logged by the guard) doesn't
-        // keep the other from being written.
+        // Either folder may be on a network that is gone and never answer, and both are used here, on the UI
+        // thread, with no limit of time: the preferences are written on it, and starting the copies reads the
+        // recovery folder and takes an area in it. So that folder is asked on a thread of its own first. One
+        // that answers has its copies on their way before the preferences can hang; one that doesn't comes
+        // after them. A panic in one part (a bug, logged by the guard) doesn't keep the other from being written.
         let folder = self.ask_the_recovery_folder();
+        let copies_first = folder.as_ref().is_some_and(|answer| answer.recv_timeout(FOLDER_FIRST).is_ok());
+        if copies_first {
+            self.try_last_copies();
+        }
         let _ = catch_panic(|| save_preferences(self));
-        let started: Result<(), String> = match folder.map(|answer| answer.recv_timeout(deadline.saturating_duration_since(Instant::now()))) {
-            Some(Err(RecvTimeoutError::Timeout)) => Err("their folder doesn't answer".into()),
-            // Whatever it answered: starting the copies says what is wrong.
-            _ => catch_panic(|| self.start_last_copies()).unwrap_or_else(Err),
-        };
-        if let Err(e) = started {
-            log::warn!("the session ends without recovery copies: {e}");
+        if !copies_first {
+            match folder.map(|answer| answer.recv_timeout(deadline.saturating_duration_since(Instant::now()))) {
+                Some(Err(RecvTimeoutError::Timeout)) => log::warn!("the session ends without recovery copies: their folder doesn't answer"),
+                // Whatever it answered: starting the copies says what is wrong.
+                _ => self.try_last_copies(),
+            }
         }
         self.finish_last_copies(Some(deadline));
         let left = self.closing.copies.running.len();
@@ -144,6 +152,13 @@ impl LocalvectorApp {
             log::warn!("the session ends with {left} recovery copies still being written");
         }
         left
+    }
+
+    /// [`Self::start_last_copies`], with what kept it from starting them in the log.
+    fn try_last_copies(&mut self) {
+        if let Err(e) = catch_panic(|| self.start_last_copies()).unwrap_or_else(Err) {
+            log::warn!("the session ends without recovery copies: {e}");
+        }
     }
 
     /// Look at the recovery folder on a thread of its own, when there is a document to copy → where it says
