@@ -60,6 +60,11 @@ impl Window {
         found
     }
 
+    /// Whether the updater took this window's lock, which it does on its first frame.
+    pub(crate) fn holds_the_update_lock(&self) -> bool {
+        craft_update::self_update::window_open(&craft_update::Paths::under(&self.dir)) == Some(true)
+    }
+
     pub(crate) fn card(&self) -> bool {
         self.app.updates_rt.updater.as_ref().is_some_and(|u| u.prompt_open())
     }

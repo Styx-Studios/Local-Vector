@@ -73,15 +73,22 @@ pub fn start(automation: bool, new_instance: bool, files: &[String]) -> Start {
     if automation || !prefs_enabled() {
         return Start::Running(None);
     }
-    let Some(path) = prefs_path().and_then(|p| Some(p.parent()?.join(FILE_NAME))) else { return Start::Running(None) };
+    match prefs_path().and_then(|p| Some(p.parent()?.join(FILE_NAME))) {
+        Some(path) => start_at(&path, new_instance, files),
+        None => Start::Running(None),
+    }
+}
+
+/// [`start`], with the endpoint file at `path`.
+fn start_at(path: &Path, new_instance: bool, files: &[String]) -> Start {
     // With nothing to hand over, the same exchange only asks whether an app is running.
     let send: &[String] = if new_instance { &[] } else { to_hand_over(files) };
-    match forward(&path, send) {
+    match forward(path, send) {
         Ok(()) if send.is_empty() => Start::Running(None),
         Ok(()) => Start::Forwarded,
         Err(e) => {
             log::debug!("no running Local Vector to hand files to ({e})");
-            Start::Running(listen(&path, queue))
+            Start::Running(listen(path, queue))
         }
     }
 }

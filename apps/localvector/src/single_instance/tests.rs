@@ -74,6 +74,21 @@ fn a_launch_without_a_file_that_is_there_only_asks() {
     assert_eq!(to_hand_over(&some), some);
 }
 
+/// A launch whose files are all missing says so in a window of its own, and leaves the running app the one that
+/// later launches find.
+#[test]
+fn a_launch_with_only_missing_files_does_not_take_the_running_apps_place() {
+    let (path, dir, file) = folder();
+    let (_primary, rx) = primary(&path);
+    assert!(matches!(start_at(&path, false, &[dir.file("missing.svg")]), Start::Running(None)));
+    assert!(rx.try_recv().is_err(), "nothing was delivered");
+    assert!(matches!(start_at(&path, false, std::slice::from_ref(&file)), Start::Forwarded));
+    assert_eq!(rx.recv_timeout(CLIENT_TIMEOUT).unwrap(), std::slice::from_ref(&file));
+    // `--new-instance` keeps even a file that is there.
+    assert!(matches!(start_at(&path, true, &[file]), Start::Running(None)));
+    assert!(rx.try_recv().is_err(), "nothing was delivered");
+}
+
 /// Whoever connects without having read the file learns nothing that it could use, and hands nothing over.
 #[test]
 fn a_stranger_gets_a_challenge_and_nothing_else() {

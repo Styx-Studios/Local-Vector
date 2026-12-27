@@ -589,6 +589,67 @@ fn an_offer_waits_for_the_question_on_the_screen() {
     }
 }
 
+/// An offer already waits for the person to pause when a dialog of the app opens: it goes on waiting, and
+/// comes up after the answer.
+#[test]
+fn an_offer_that_waits_for_a_pause_outlives_a_dialog() {
+    let mut window = Window::new();
+    let found = window.check();
+    found.send(()).unwrap();
+    // The keyboard is in use, for more than the check's thread needs to give its answer.
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_millis(500) {
+        window.frame(vec![Event::ModifiersChanged(Modifiers::NONE)]);
+        assert!(!window.card(), "over what is being typed");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    window.app.ui.dialog = Some(Dialog::new("newDocument", json!({})));
+    for _ in 0..3 {
+        window.frame(vec![]);
+    }
+    assert!(!window.card(), "over the dialog");
+    window.app.ui.dialog = None;
+    let start = Instant::now();
+    while !window.card() {
+        assert!(start.elapsed() < Duration::from_secs(30), "the offer was lost");
+        window.frame(vec![]);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// The card with a check's result, over a file dialog that opens meanwhile: it goes, and is back after the
+/// answer.
+#[test]
+fn the_result_of_a_check_waits_for_the_file_dialog() {
+    let mut window = Window::new();
+    // The check goes on for the whole test.
+    let _found = window.check();
+    updates_ui::check(&mut window.app).unwrap();
+    let up = |window: &mut Window| {
+        for _ in 0..3 {
+            window.frame(vec![]);
+        }
+        crate::widgets::card_open(&window.ctx)
+    };
+    assert!(up(&mut window), "it says that it is checking");
+    let (dialogs, _) = off_the_ui_thread(&mut window.app.services);
+    assert!(window.app.run("file.open", json!({})).is_err(), "no path for now");
+    assert!(!up(&mut window), "over the file dialog");
+    // Cancelled.
+    dialogs.answer(&[]);
+    assert!(up(&mut window), "the result was lost");
+}
+
+/// A dialog that is there from the start holds the offer, not the window's lock: without it the update of
+/// another window would take this one for closed.
+#[test]
+fn the_first_frame_takes_the_update_lock_under_a_dialog_too() {
+    let mut window = Window::new();
+    window.app.ui.dialog = Some(Dialog::new("newDocument", json!({})));
+    let _found = window.check();
+    assert!(window.app.is_asking() && window.holds_the_update_lock());
+}
+
 /// The card's button, over open work: nothing is installed.
 #[test]
 fn the_card_is_told_about_open_work() {
