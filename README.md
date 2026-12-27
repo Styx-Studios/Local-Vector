@@ -36,7 +36,8 @@
   PostScript file.
 - Export artboards, layers, assets or the selection, at several scales at once. Save for Web writes
   an optimized web image, or one per slice with an HTML page placing them.
-- Undo without a limit, and get unsaved work back after a crash with Data Recovery.
+- Undo without a limit, and get unsaved work back with Data Recovery after a crash, or after Windows
+  shuts down with the app open.
 - Drive all of it from the command line, the JSON control channel or MCP
   ([docs/mcp.md](docs/mcp.md)), and extend it with resource-limited WebAssembly plug-ins.
 
@@ -101,11 +102,15 @@ Security notes, all checkable in this repository:
 
 ## Download
 
-Windows 10/11 (x64): `.msi` installer or portable `.zip`. Linux (x86_64): `.AppImage`, `.deb`,
+Windows 10 version 1709 or later, or Windows 11, 64-bit: `.msi` installer or portable `.zip`. Linux (x86_64): `.AppImage`, `.deb`,
 `.rpm`, `.tar.gz` or an Arch package. All in
 [Releases](https://github.com/Styx-Studios/Local-Vector/releases/latest). The scripts in
 [`packaging/`](packaging) also build Windows x86 and ARM64, macOS and FreeBSD packages, which the
 release workflow does not publish.
+
+No particular graphics card is needed. On Windows the window is drawn with Direct3D 12, through OpenGL
+where the card has no Direct3D 12 driver, and on the processor where there is neither, which is slower.
+If none of them can open the window, a message says so and what to try.
 
 Releases carry a `SHA256SUMS.txt`, and the updater refuses a file that neither GitHub's per-file
 digest nor that list vouches for. To check a download yourself, compare its hash with the file's line

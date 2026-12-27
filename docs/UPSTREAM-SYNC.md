@@ -44,8 +44,21 @@ fix to them is adapted by hand:
   The line rules, the reply deadline and the tickets are still the upstream's.
 - `apps/localvector/src/control_deadlines.rs`: the reader wraps the `BufReader` the gate hands over.
 - `apps/localvector/src/main.rs`, `gpu.rs`, `app.rs`: the channel closes on every way out of the process.
-- `crates/mcp/src/backend.rs`: `Remote` wraps `craft_mcp::remote::Remote`, on a thread so a call can be cancelled.
+- `crates/mcp/src/backend.rs`: `Remote` wraps `craft_mcp::remote::Remote` and its cancellable call.
 - `apps/localvector-cli/src/mcp_target.rs` (ours): which app or headless session `mcp` uses.
+
+## Start, command line and closing: ours
+
+Fixes from the upstream to these files are adapted by hand too:
+
+- `apps/localvector/src/gpu.rs`: the upstream's choice of adapter and start marker, plus the suite's `Launch` where only
+  OpenGL can draw (`AGENTS.md`, Starting the window) and `startup_failure.rs`, which tells a failure in a window.
+- `apps/localvector/src/automation_args.rs`, `apps/localvector-cli/src/fail.rs`: an unknown option ends the program with
+  code 2, named without its value, before the log opens; `--` ends the options.
+- `apps/localvector/src/single_instance.rs`: both sides prove they read `instance.json` without sending what is in it. The
+  file isn't read by versions before this one, nor theirs by it: beside each other each opens its own window.
+- `crates/ui-egui/src/closing.rs` and `crates/engine/src/cmd/recovery.rs` (`last_jobs`): what an update waits for and what
+  the end of the session writes.
 
 ## Vendored craft-update: the suite's permanent fork (outside the sync)
 

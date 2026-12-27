@@ -1,11 +1,11 @@
 # Control protocol
 
-> **Last updated:** 2026-12-22 · **Change:** Every connection proves the run's token first ([Authentication](#authentication)); previously: Confining file access refuses a `:` in a name after the drive on Windows, an NTFS alternate data stream such as `x.svg:evil` (#3604); previously: Object → Expand… dimmed while the selection has an appearance Expand Appearance expands (`object.expand.info`'s `appearance`, #3089); previously: brush library panels (`window.brushLibrary`, `window.brushLibrary.other`, `ui.saveBrushLibrary`); previously: Transform Each opens on the values it was last confirmed with; its Copy button confirms with `copy: true` (#1732); previously: panel docking on craft-ui's layout: `ui.docking`, the parameters of `window.panel.float` and `window.panel.dock`; previously: `ui.screenshot`'s 64 MiB inline-PNG cap and its path-plus-data downgrade; symbol library panels (`window.symbolLibrary`, `window.symbolLibrary.other`, `ui.saveSymbolLibrary`); synthetic input budgets (#1709); bounded transport waits (#1726).
+> **Last updated:** 2026-12-26 · **Change:** Who can read the token file, the exit code of an unknown option, and the copies written when Windows ends the session; previously: Every connection proves the run's token first ([Authentication](#authentication)); previously: Confining file access refuses a `:` in a name after the drive on Windows, an NTFS alternate data stream such as `x.svg:evil` (#3604); previously: Object → Expand… dimmed while the selection has an appearance Expand Appearance expands (`object.expand.info`'s `appearance`, #3089); previously: brush library panels (`window.brushLibrary`, `window.brushLibrary.other`, `ui.saveBrushLibrary`); previously: Transform Each opens on the values it was last confirmed with; its Copy button confirms with `copy: true` (#1732); previously: panel docking on craft-ui's layout: `ui.docking`, the parameters of `window.panel.float` and `window.panel.dock`; previously: `ui.screenshot`'s 64 MiB inline-PNG cap and its path-plus-data downgrade; symbol library panels (`window.symbolLibrary`, `window.symbolLibrary.other`, `ui.saveSymbolLibrary`); synthetic input budgets (#1709); bounded transport waits (#1726).
 
 `localvector --control <port>` listens on `127.0.0.1:<port>` (loopback only). The port must be a number
 from 1 to 65535 (`--control=<port>` works too), given once; otherwise the app prints an error and exits
 before it starts. A port that is already taken, or a token that can't be set up, also stops the app before its
-window opens, with the reason on standard error and in the log; so it does when the port comes from
+window opens, with the reason on standard error; so it does when the port comes from
 `LOCALVECTOR_CONTROL_PORT`: with that variable always set, a second window doesn't open. After the [handshake](#authentication), one JSON
 request per line:
 `{"id": 1, "method": "ui.inspect", "params": {}}` → `{"id": 1, "ok": true, "result": {...}}` or `{"id":1,"ok":false,"error":"..."}`.
@@ -38,11 +38,12 @@ The token is the first of these that is there:
 2. the variable `LOCALVECTOR_CONTROL_TOKEN`, read only without the flag; an invalid value stops the app. The app takes
    it out of its environment as it starts, so no program it opens inherits it;
 3. a random one for this run, written to `control-<port>.token` in the user's own folder: `%USERPROFILE%\.localvector` on
-   Windows, `$XDG_RUNTIME_DIR/localvector`, else `~/.cache/localvector`, elsewhere. The file is readable by the user only.
+   Windows, `$XDG_RUNTIME_DIR/localvector`, else `~/.cache/localvector`, elsewhere. On Unix only the user can read the
+   file. On Windows it has the permissions of the user's folder: the user, the administrators and the system can read it.
 
 The app logs where the token is (on standard error and in `localvector.log`), never the token. The file is removed when the app closes. It stays when the process is
 killed or the session ends under it; the next run on that port replaces it. `--control-token` without a control port is an error.
-So is an option the app doesn't know: it stops before anything opens, since a mistyped `--automation-read-root` would
+So is an option the app doesn't know (exit code 2; `--` before the files ends the options): it stops before anything opens, since a mistyped `--automation-read-root` would
 leave the channel unconfined.
 
 A generated token lasts as long as the process that wrote it, so a client that keeps it must read the file again when
@@ -754,7 +755,8 @@ instance keeps, so instances started side by side for screenshots don't get it).
 saved}]`, from `file.recovery.list`) and `discard`. `ui.dialog.confirm` restores them all (`file.recovery.restore`
 each, opening "<name> [Recovered]" documents), `discard: true` then confirm deletes them, `ui.dialog.cancel` keeps them
 for the next launch. While copies are written in the background `ui.inspect` lists them under `background`
-("Saving recovery data for <name>").
+("Saving recovery data for <name>"). When Windows ends the session the app writes a copy of every changed document,
+whatever the preference for automatic recovery.
 
 Native save options: File → Save As to a native or `.ai` file opens the `saveOptions` dialog after the save panel
 (heading "Local Vector Options" or "PDF-compatible .ai Options"). Fields: `separateArtboards`, `all` (true: every

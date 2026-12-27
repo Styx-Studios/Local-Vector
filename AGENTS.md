@@ -179,6 +179,16 @@ large binary fixtures here; fetch them pinned by commit and sha256, as PhotoCraf
 Before every commit: `cargo xtask ci` (fmt, clippy `-D warnings` including the no-panic lints,
 tests, doctests, layers, and the `assets`, `brands` and `cursors` gates). One task id per commit (`M2.1: pen tool`).
 
+### Tests never reach the user's computer
+`cargo test` must not read, write or show anything of the person at the keyboard.
+- What does (the updater, the user's font and template folders, the start marker, the log, `instance.json`) is
+  born off or takes its folder as an argument, and only `main` turns it on. `crates/ui-egui/src/system_tests.rs`
+  reads the sources and fails when a test could reach it again: extend it with every new service.
+- A test's files go in `localvector_testkit::TestDir` (a folder of its own on every call, removed at the end) or, in
+  the thread of the test, `own_temp_dir()`; tokens in `TestTokenDir`.
+- A test starts the programs with `program()` (`tests/it/main.rs` of each app), which leaves the user's settings and
+  variables out. Never start the app without an argument that ends it before the window.
+
 ## Running and looking at the app
 - The control channel's token file goes when `main` drops the channel (`control_server::Control`). Code that ends the
   process elsewhere while the window runs closes it first (`control_server::Handle`), and never calls
@@ -195,6 +205,39 @@ tests, doctests, layers, and the `assets`, `brands` and `cursors` gates). One ta
   panels with a headless egui frame test.
 - MCP: `localvector-cli mcp` (see `docs/mcp.md`). Performance: `localvector-cli perf` and
   `localvector-cli bench FILE`.
+
+### Starting the window: ours, with the suite's `Launch` for OpenGL
+`main` answers the OpenGL probe (`craft_platform::graphics::answer_opengl_probe`) as its first statement, before the
+token leaves the environment: the probe is this program started again, and it must do nothing else.
+
+The other Local apps open the window with `craft_platform::graphics::Launch`. Here `gpu.rs` does it, on purpose,
+because `Launch` would lose: the start marker (`graphics-start.json`) that leaves an adapter out after a crash or a
+failure, across starts; the start with OpenGL alone after a crash while the adapters were listed; OpenGL on the
+graphics card, not the processor, when the card's Direct3D 12 adapter is the one left out; `WGPU_ADAPTER_NAME`; and the choice by
+monitor and by Wayland compositor. When Direct3D 12 lists no graphics card, OpenGL is the first choice, and there `Launch`
+opens the window, so that its probe tries the driver in another process first. OpenGL may also load without a probe: with
+an adapter left out, with `WGPU_ADAPTER_NAME` or `WGPU_BACKEND`, and after a crash while listing. The probe has no public
+call for those; ask for one in `local-libs` instead of copying it.
+
+No failure to start ends in silence: `startup_failure.rs` says it in a window, in the app's language, and in the log.
+
+### What closing keeps
+- **An update** (`closing.rs`, `holds_open_work`) waits while there is a changed document, a dialog or a file dialog, a
+  drag or a preview, text being typed, a button held, input queued by the control channel, or work in the background (save,
+  export, print, placement, trace, plug-in). Work that shows no progress for 10 minutes stops counting. Not seen:
+  text being typed in a panel that floats in a window of its own, a loaded place cursor and the first point of a dimension.
+- **Under the update's card** no key acts on the app. A dialog of the app sends the card away first
+  (`updates_ui::step_aside`).
+- **The end of the Windows session** (`App::on_session_end`) writes the preferences, with the window's place, and a
+  recovery copy of every changed document, also with automatic recovery off. It asks nothing and waits at most 1.5 s at
+  each of the two notices (Windows gives about 5 s in all). It loses: text typed and not applied, exports, prints, traces
+  and plug-ins under way, documents without a recovery folder, and a copy too large to be written before Windows ends
+  the process (the copy before it stays).
+- **Closing the window** asks about each changed document, and loses text typed in a field and not applied.
+
+### Undo in text fields
+A field that shows another item's text while it keeps the focus calls `widgets::forget_typing`; a list or button that
+fills a field calls `widgets::record_pick`. Without the focus, the field notices by itself.
 
 ## Roadmap and progress docs
 - [`ROADMAP.md`](ROADMAP.md): stage, headline numbers and the queue of what is missing — the single home of the
