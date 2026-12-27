@@ -64,9 +64,15 @@ impl Window {
         self.app.updates_rt.updater.as_ref().is_some_and(|u| u.prompt_open())
     }
 
+    /// Presses a key and lets it go, as the keyboard does: a letter or a digit without Ctrl or Alt
+    /// also types its text, which is what the shortcuts of one letter answer to.
     pub(crate) fn press(&mut self, key: Key, modifiers: Modifiers) {
         let event = |pressed| Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers };
-        self.frame(vec![Event::ModifiersChanged(modifiers), event(true)]);
+        let mut events = vec![Event::ModifiersChanged(modifiers), event(true)];
+        if key.name().len() == 1 && !(modifiers.command || modifiers.ctrl || modifiers.alt) {
+            events.push(Event::Text(if modifiers.shift { key.name().to_uppercase() } else { key.name().to_lowercase() }));
+        }
+        self.frame(events);
         self.frame(vec![event(false), Event::ModifiersChanged(Modifiers::NONE)]);
         self.frame(vec![]);
     }

@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use super::{Progress, STUCK};
 use crate::state::Dialog;
 use crate::test_window::Window;
+use crate::tests_picks::off_the_ui_thread;
 use crate::{LocalvectorApp, Services, background, recovery, updates_ui};
 
 /// A store in memory whose disk can be full, or slow, or not answer.
@@ -315,14 +316,9 @@ fn an_update_waits_for_everything_a_close_would_lose() {
         ("a dialog", |app| app.ui.dialog = Some(Dialog::new("newDocument", json!({})))),
         ("a drag or a preview", |app| app.session.begin_interaction("Move").unwrap()),
         ("a file dialog", |app| {
-            app.services.start_pick = Some(Box::new(|_| {
-                let (answer, paths) = channel();
-                // The dialog stays up: whoever would answer is not dropped.
-                std::mem::forget(answer);
-                Some(paths)
-            }));
-            // It answers later.
-            let _ = app.run("file.open", json!({}));
+            // It stays up: the services keep the end that would answer.
+            off_the_ui_thread(&mut app.services);
+            assert!(app.run("file.open", json!({})).is_err(), "no path for now");
             assert!(app.file_dialog_open());
         }),
         ("input the control channel has yet to give", |app| app.synthetic.push(Event::Text("a".into()))),
@@ -414,8 +410,13 @@ fn no_key_reaches_the_app_under_the_card() {
         (Key::W, Modifiers::COMMAND),
         (Key::Num0, Modifiers::COMMAND),
     ];
+    let mut idle = vec![];
     for &(key, modifiers) in keys {
         let mut window = Window::new();
+        if key == Key::Num0 {
+            // A new document already fits the window.
+            window.app.views[0].zoom = 1.5;
+        }
         if key == Key::Escape {
             // Out of Full Screen Mode with Menu Bar.
             window.app.run("view.screenMode", json!({"mode": 1})).unwrap();
@@ -432,8 +433,11 @@ fn no_key_reaches_the_app_under_the_card() {
         assert!(!window.card());
         assert_eq!(window.state(), before);
         window.press(key, modifiers);
-        assert_ne!(window.state(), before, "{modifiers:?} {key:?} does nothing without the card either");
+        if window.state() == before {
+            idle.push((key, modifiers));
+        }
     }
+    assert!(idle.is_empty(), "without the card these do nothing either: {idle:?}");
 }
 
 /// Space held is the Hand tool: under the card a drag over the canvas moves nothing.
@@ -514,12 +518,9 @@ fn an_offer_waits_for_the_question_on_the_screen() {
     for system in [false, true] {
         let mut window = Window::new();
         let found = window.check();
-        let (answer, paths) = channel();
+        let (dialogs, _) = off_the_ui_thread(&mut window.app.services);
         if system {
-            let mut paths = Some(paths);
-            window.app.services.start_pick = Some(Box::new(move |_| paths.take()));
-            // It answers later.
-            let _ = window.app.run("file.open", json!({}));
+            assert!(window.app.run("file.open", json!({})).is_err(), "no path for now");
             assert!(window.app.file_dialog_open());
         } else {
             window.app.ui.dialog = Some(Dialog::new("newDocument", json!({})));
@@ -535,7 +536,7 @@ fn an_offer_waits_for_the_question_on_the_screen() {
         }
         if system {
             // Cancelled.
-            answer.send(vec![]).unwrap();
+            dialogs.answer(&[]);
         } else {
             window.app.ui.dialog = None;
         }
