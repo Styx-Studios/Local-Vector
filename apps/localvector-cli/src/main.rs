@@ -42,6 +42,7 @@ macro_rules! out {
 #[cfg(target_os = "macos")]
 #[path = "../../localvector/src/mac_fonts.rs"]
 mod mac_fonts;
+mod fail;
 mod mcp_target;
 mod perf;
 /// The desktop app's settings folder, shared: exports and MCP read the same Fonts folder.
@@ -58,6 +59,8 @@ mod windows_cores;
 
 use localvector_engine::file_access;
 use localvector_mcp::{Backend, Headless, Remote, Server};
+use craft_mcp::control_auth::option_name;
+use fail::Fail;
 use mcp_target::Chosen;
 use serde_json::{Value, json};
 
@@ -146,7 +149,8 @@ USAGE:
       no budget yet and prints memory use (the working set on Windows), with the peak so far on
       Windows and Linux.
 
-A file whose name starts with -- is given as ./--name.
+A file whose name starts with -- is given after a -- of its own (info -- --name), or as ./--name.
+A command line this program doesn't take ends it with exit code 2; any other failure, with 1.
 ";
 
 /// The usage text plus the formats `document.open` reads and `document.export` writes.
@@ -157,12 +161,13 @@ fn usage() -> String {
 
 /// Does a subcommand's `args` ask for the usage? `--help` or `-h` counts where an option goes, not as
 /// the value of one of the `valued` options before it, so `run --cmd -h` keeps `-h` for `--cmd`. The
-/// subcommands check this before they parse or read anything else.
+/// subcommands check this before they parse or read anything else. After a `--` there are only files.
 fn help_requested(args: &[String], valued: &[&str]) -> bool {
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--help" | "-h" => return true,
+            "--" => return false,
             a if valued.contains(&a) => {
                 it.next();
             }
@@ -173,7 +178,7 @@ fn help_requested(args: &[String], valued: &[&str]) -> bool {
 }
 
 /// Prints the usage, for `help`, `--help` and `-h`.
-fn help() -> Result<(), String> {
+fn help() -> Result<(), Fail> {
     out!("{}", usage());
     Ok(())
 }
@@ -204,7 +209,10 @@ fn main() -> ExitCode {
     #[cfg(target_os = "macos")]
     mac_fonts::install();
     prefs_dir::install_fonts();
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args = match arguments(std::env::args_os().skip(1)) {
+        Ok(args) => args,
+        Err(e) => return stopped(&e),
+    };
     let r = match args.first().map(String::as_str) {
         // `commands` and `info` take no options but `--search`, so `--help` or `-h` anywhere after
         // them prints the usage. The other subcommands check for it themselves.
@@ -221,15 +229,23 @@ fn main() -> ExitCode {
             outln!("localvector-cli {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        Some(other) => Err(format!("unknown subcommand `{}`\n\n{}", option_name(other), usage())),
+        Some(other) => Err(Fail::usage(format!("unknown subcommand `{}`\n\n{}", option_name(other), usage()))),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("localvector-cli: {e}");
-            ExitCode::FAILURE
-        }
+        Err(e) => stopped(&e),
     }
+}
+
+fn stopped(why: &Fail) -> ExitCode {
+    eprintln!("localvector-cli: {why}");
+    ExitCode::from(why.exit_code())
+}
+
+/// The arguments as text. One that isn't Unicode is an error that says where it stands (`std::env::args`
+/// panics on it): the commands take their files as text, so there is no way to name that one.
+fn arguments(args: impl Iterator<Item = OsString>) -> Result<Vec<String>, Fail> {
+    args.enumerate().map(|(i, a)| a.into_string().map_err(|_| Fail::usage(format!("argument {} isn't valid Unicode", i + 1)))).collect()
 }
 
 /// A headless session that remembers what the user keeps between runs: the PDF presets saved, the
@@ -242,18 +258,14 @@ fn with_stores(mut h: Headless) -> Headless {
     h
 }
 
-/// An argument as an error names it: up to its first `=`. What follows may be a secret, such as a
-/// `--control-token=…` given to a subcommand that doesn't take it.
-fn option_name(arg: &str) -> &str {
-    arg.split_once('=').map_or(arg, |(name, _)| name)
+/// The error for an argument that `what` (a subcommand) doesn't take: its name alone (the suite's
+/// [`option_name`]), since what comes with it may be a secret, such as a `--control-token=…` given to a
+/// subcommand that doesn't take it.
+fn unknown_option(what: &str, arg: &str) -> Fail {
+    Fail::usage(format!("unknown {what} option `{}`", option_name(arg)))
 }
 
-/// The error for an argument that `what` (a subcommand) doesn't take.
-fn unknown_option(what: &str, arg: &str) -> String {
-    format!("unknown {what} option `{}`", option_name(arg))
-}
-
-fn mcp(args: &[String], token_variable: Option<OsString>) -> Result<(), String> {
+fn mcp(args: &[String], token_variable: Option<OsString>) -> Result<(), Fail> {
     if help_requested(args, &["--connect", "--control-token", "--control-token-file", "--automation-read-root", "--automation-write-root"]) {
         return help();
     }
@@ -281,10 +293,10 @@ fn mcp(args: &[String], token_variable: Option<OsString>) -> Result<(), String> 
     localvector_mcp::logging::install();
     let stdin = std::io::stdin();
     // The server reads and writes from threads of its own, so it takes the handles, not locks held here.
-    Server::new(backend).serve(std::io::BufReader::new(stdin), std::io::stdout()).map_err(|e| e.to_string())
+    Server::new(backend).serve(std::io::BufReader::new(stdin), std::io::stdout()).map_err(|e| e.to_string().into())
 }
 
-fn commands(args: &[String]) -> Result<(), String> {
+fn commands(args: &[String]) -> Result<(), Fail> {
     if help_requested(args, &["--search"]) {
         return help();
     }
@@ -324,7 +336,7 @@ fn commands(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn convert(args: &[String]) -> Result<(), String> {
+fn convert(args: &[String]) -> Result<(), Fail> {
     let valued = ["--scale", "-s", "--artboard", "-a", "--range", "-r", "--decimals", "--ai-version", "--hidden-objects", "--transparent-images"];
     if help_requested(args, &valued) {
         return help();
@@ -339,6 +351,7 @@ fn convert(args: &[String]) -> Result<(), String> {
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
+            "--" => files.extend(it.by_ref().cloned()),
             "--scale" | "-s" => scale = it.next().and_then(|v| v.parse().ok()).ok_or("--scale needs a number")?,
             "--artboard" | "-a" => artboard = Some(it.next().and_then(|v| v.parse().ok()).ok_or("--artboard needs an index")?),
             "--range" | "-r" => range = Some(it.next().cloned().ok_or("--range needs artboards such as 1-3,5")?),
@@ -429,11 +442,13 @@ fn with_pixel_scale(mut params: Value, path: &str, scale: f64) -> Value {
     params
 }
 
-fn info(args: &[String]) -> Result<(), String> {
-    let file = args.first().ok_or("info needs a FILE")?;
-    if file.starts_with("--") {
-        return Err(unknown_option("info", file));
-    }
+fn info(args: &[String]) -> Result<(), Fail> {
+    let file = match args {
+        [dashes, file, ..] if dashes == "--" => file,
+        [option, ..] if option.starts_with("--") && option != "--" => return Err(unknown_option("info", option)),
+        [file, ..] if file != "--" => file,
+        _ => return Err("info needs a FILE".into()),
+    };
     let mut h = Headless::new();
     let opened = h.call("app.open", json!({"path": file})).map_err(|e| format!("open {file}: {e}"))?;
     let base = h.call("engine.execute", json!({"command": "file.info", "params": {}}))?;
@@ -470,7 +485,7 @@ fn parse_commands(flag: &str, source: &str, text: &str, first: usize) -> Result<
     Ok(steps.into_iter().map(|c| Step::Cmd(c.id, c.params)).collect())
 }
 
-fn run(args: &[String]) -> Result<(), String> {
+fn run(args: &[String]) -> Result<(), Fail> {
     let valued = ["--in", "-i", "--cmd", "-c", "--params", "-p", "--commands", "--script", "--export", "-o", "--scale", "-s"];
     if help_requested(args, &valued) {
         return help();
@@ -492,9 +507,9 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             "--params" | "-p" => {
                 let raw = val("JSON")?;
-                let p: Value = serde_json::from_str(&raw).map_err(|e| format!("--params {raw}: {e}"))?;
+                let p: Value = serde_json::from_str(&raw).map_err(|e| format!("--params isn't JSON: {e}"))?;
                 if !p.is_object() {
-                    return Err(format!("--params must be a JSON object, got {raw}"));
+                    return Err("--params must be a JSON object".into());
                 }
                 match params_for.and_then(|i| steps.get_mut(i)) {
                     Some(Step::Cmd(_, params)) => *params = p,
@@ -505,7 +520,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 let flag = a.clone();
                 let source = val("a file, or - for standard input")?;
                 if source == "-" && std::mem::replace(&mut stdin_read, true) {
-                    return Err(format!("{flag} - is given twice: standard input is read once"));
+                    return Err(format!("{flag} - is given twice: standard input is read once").into());
                 }
                 let text = read_commands(&flag, &source)?;
                 let read = parse_commands(&flag, &source, &text, steps.len())?;
@@ -518,7 +533,7 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             "--scale" | "-s" => {
                 let raw = val("a number")?;
-                scale = raw.parse::<f64>().map_err(|_| format!("--scale {raw}: not a number"))?;
+                scale = raw.parse::<f64>().map_err(|_| "--scale needs a number")?;
             }
             other => return Err(unknown_option("run", other)),
         }
@@ -575,7 +590,7 @@ fn run(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn bench(args: &[String]) -> Result<(), String> {
+fn bench(args: &[String]) -> Result<(), Fail> {
     if help_requested(args, &["--size", "--iters"]) {
         return help();
     }
@@ -591,6 +606,7 @@ fn bench(args: &[String]) -> Result<(), String> {
                 h = b.parse().map_err(|_| "bad height")?;
             }
             "--iters" => iters = it.next().and_then(|v| v.parse().ok()).ok_or("--iters needs a number")?,
+            "--" if file.is_none() => file = it.next().cloned(),
             f if file.is_none() && !f.starts_with("--") => file = Some(f.to_string()),
             other => return Err(unknown_option("bench", other)),
         }

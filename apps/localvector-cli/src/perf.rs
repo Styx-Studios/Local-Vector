@@ -348,7 +348,7 @@ fn deep(n: usize) -> Result<(), String> {
     Ok(())
 }
 
-pub fn run(args: &[String]) -> Result<(), String> {
+pub fn run(args: &[String]) -> Result<(), crate::Fail> {
     if crate::help_requested(args, &["--paths"]) {
         return crate::help();
     }
@@ -442,7 +442,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     rows.push(("handle drag, 5,000-anchor path (per move)", handle, 8.0));
     rows.push(("segment drag, 5,000-anchor path (per move)", segment, 8.0));
     if let Some(e) = failed {
-        return Err(e);
+        return Err(e.into());
     }
     if want_deep {
         deep(n)?;
@@ -461,7 +461,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             outln!("{over} over budget, but the machine is busy: re-run when idle.");
             Ok(())
         }
-        _ => Err(format!("{over} budget(s) exceeded")),
+        _ => Err(format!("{over} budget(s) exceeded").into()),
     }
 }
 

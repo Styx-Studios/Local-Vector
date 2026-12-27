@@ -23,7 +23,7 @@ fn name() -> ChannelName {
 /// `mcp args`, deciding as a user of `tmp` with `default` as the suite's default address.
 fn choose_in(tmp: &TestTokenDir, default: &str, args: &[&str]) -> Result<Chosen, String> {
     let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
-    choose(&args, |name, connect, tokens| tmp.reach_app(name, connect, tokens, default, None))
+    choose(&args, |name, connect, tokens| tmp.reach_app(name, connect, tokens, default, None)).map_err(|e| e.to_string())
 }
 
 fn limits() -> AuthLimits {

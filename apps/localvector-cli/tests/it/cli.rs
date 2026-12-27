@@ -246,6 +246,63 @@ fn help_later_in_the_line_prints_the_usage() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// A command line it doesn't take ends with 2 and names the option alone: what comes with it, or stands in a
+/// value's place, may be a secret.
+#[test]
+fn a_wrong_command_line_ends_with_2_and_repeats_no_value() {
+    const SECRET: &str = "a-secret-0123456789";
+    let stuck = format!("--tokn={SECRET}");
+    for sub in ["mcp", "run", "commands", "convert", "info", "bench", "perf"] {
+        for args in [&[sub, &stuck][..], &[sub, "--tokn", SECRET]] {
+            let out = crate::program().args(args).stdin(Stdio::null()).output().unwrap();
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(out.status.code(), Some(2), "{args:?}: {err}");
+            assert_eq!(err, format!("localvector-cli: unknown {sub} option `--tokn`\n"));
+            assert!(out.stdout.is_empty());
+        }
+    }
+    let out = crate::program().arg(&stuck).output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.code() == Some(2) && err.contains("unknown subcommand `--tokn`") && !err.contains(SECRET), "{err}");
+    for args in [["run", "--scale", SECRET].as_slice(), &["run", "--cmd", "file.new", "--params", SECRET], &["run", "--cmd", "file.new", "--params", "\"a-secret-0123456789\""]] {
+        let out = crate::program().args(args).stdin(Stdio::null()).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.code() == Some(1) && err.contains(args[args.len() - 2]) && !err.contains(SECRET), "{args:?}: {err}");
+    }
+}
+
+#[test]
+fn a_name_that_is_not_unicode_is_an_error_not_a_panic() {
+    #[cfg(windows)]
+    let name = {
+        use std::os::windows::ffi::OsStringExt as _;
+        std::ffi::OsString::from_wide(&[0x61, 0xD800, 0x2E, 0x73, 0x76, 0x67])
+    };
+    #[cfg(not(windows))]
+    let name = {
+        use std::os::unix::ffi::OsStringExt as _;
+        std::ffi::OsString::from_vec(b"a\xFF.svg".to_vec())
+    };
+    let out = crate::program().arg("info").arg(name).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "localvector-cli: argument 2 isn't valid Unicode\n");
+}
+
+/// After a `--` everything is a file, whatever its name.
+#[test]
+fn two_dashes_end_the_options() {
+    for (args, says) in [
+        (&["info", "--", "--help"][..], "open --help:"),
+        (&["bench", "--", "--iters"], "open --iters:"),
+        (&["convert", "--", "--in.svg", "out.png"], "open --in.svg:"),
+        (&["info", "--"], "info needs a FILE"),
+    ] {
+        let out = crate::program().args(args).stdin(Stdio::null()).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.code() == Some(1) && err.contains(says), "{args:?}: {err}");
+    }
+}
+
 /// Further along the line, `-h` is the value of the option before it.
 #[test]
 fn help_as_an_option_value_goes_to_the_option() {

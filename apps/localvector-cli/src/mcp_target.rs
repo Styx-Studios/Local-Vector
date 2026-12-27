@@ -36,7 +36,7 @@ pub enum Chosen {
 pub fn choose(
     args: &[String],
     reach: impl FnOnce(&ChannelName, Option<&str>, ClientTokenFlags) -> Result<Target, ConnectError>,
-) -> Result<Chosen, String> {
+) -> Result<Chosen, crate::Fail> {
     let (tokens, args) = ClientTokenFlags::take(args.to_vec())?;
     // The automation roots are the suite's (`craft_mcp::automation`), so one MCP client
     // configuration reads the same flags in every Craft app.
@@ -73,7 +73,7 @@ pub fn choose(
         Err(e) => {
             let hint = if e.nobody_listening() { " (start the app with `localvector --control <port>`)" } else { "" };
             // Without `--connect`, the error names the address and the ways out itself.
-            Err(connect.map_or_else(|| e.to_string(), |addr| format!("cannot connect to {addr}: {e}{hint}")))
+            Err(connect.map_or_else(|| e.to_string(), |addr| format!("cannot connect to {addr}: {e}{hint}")).into())
         }
     }
 }
