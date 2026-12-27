@@ -9,9 +9,10 @@
 //! and the keyed hash of both ([`proof`]). The primary checks it and answers with the other hash of the
 //! pair, which only the holder of the key can make; only then does the launch send the absolute paths of its
 //! files, one JSON line. The primary keeps the paths that are existing files, queues them and acknowledges;
-//! the launch exits on that word alone. The key itself is never sent. Anything else (no file, no listener, a
-//! wrong proof, no answer) starts the launch as its own app, which replaces a stale file: a file may then
-//! open twice, never nowhere. Nothing received is ever run.
+//! the launch exits on that word alone. When none of the files is there it refuses them: the launch then opens
+//! a window of its own, which says what is wrong with each. The key itself is never sent. Anything else (no
+//! file, no listener, a wrong proof, no answer) starts the launch as its own app, which replaces a stale file:
+//! a file may then open twice, never nowhere. Nothing received is ever run.
 //!
 //! A version before this exchange and one with it don't understand each other's file, on purpose: each then
 //! opens the files it was given in a window of its own, at once.
@@ -74,7 +75,7 @@ pub fn start(automation: bool, new_instance: bool, files: &[String]) -> Start {
     }
     let Some(path) = prefs_path().and_then(|p| Some(p.parent()?.join(FILE_NAME))) else { return Start::Running(None) };
     // With nothing to hand over, the same exchange only asks whether an app is running.
-    let send: &[String] = if new_instance { &[] } else { files };
+    let send: &[String] = if new_instance { &[] } else { to_hand_over(files) };
     match forward(&path, send) {
         Ok(()) if send.is_empty() => Start::Running(None),
         Ok(()) => Start::Forwarded,
@@ -83,6 +84,12 @@ pub fn start(automation: bool, new_instance: bool, files: &[String]) -> Start {
             Start::Running(listen(&path, queue))
         }
     }
+}
+
+/// What of `files` to offer the running app: nothing when none is there, since it would refuse them all. This
+/// launch then says so in a window of its own, and the running app stays the one that later launches find.
+fn to_hand_over(files: &[String]) -> &[String] {
+    if files.iter().any(|f| Path::new(f).is_file()) { files } else { &[] }
 }
 
 /// Wake `ctx` when files arrive from later launches.
@@ -280,7 +287,8 @@ impl Drop for Place {
 }
 
 /// Serve one launch: challenge it, check its proof, answer with this app's, and hand the paths that are
-/// existing files to `deliver`. The launch hears `ok` only after that: it exits on it.
+/// existing files to `deliver`. The launch hears `ok` only after that: it exits on it. Of files none of which is
+/// there nobody would say a word, so they are not `ok`.
 fn receive(stream: TcpStream, key: &str, deliver: &impl Fn(Vec<String>) -> bool) -> io::Result<()> {
     let mut talk = Talk::new(stream, SERVER_TIMEOUT)?;
     let ours = random()?;
@@ -296,6 +304,8 @@ fn receive(stream: TcpStream, key: &str, deliver: &impl Fn(Vec<String>) -> bool)
     if files.len() > MAX_FILES {
         return Err(invalid("too many files"));
     }
+    // An empty list only asks whether the app runs.
+    let asks = files.is_empty();
     let files: Vec<String> = files
         .iter()
         .filter_map(Value::as_str)
@@ -309,7 +319,7 @@ fn receive(stream: TcpStream, key: &str, deliver: &impl Fn(Vec<String>) -> bool)
         })
         .map(str::to_owned)
         .collect();
-    let taken = files.is_empty() || deliver(files);
+    let taken = if files.is_empty() { asks } else { deliver(files) };
     talk.write(&json!({ "ok": taken }))
 }
 

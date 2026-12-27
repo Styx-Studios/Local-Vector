@@ -54,6 +54,26 @@ fn a_launch_hands_its_files_to_the_running_app() {
     assert!(!path.exists(), "the endpoint file goes with the app");
 }
 
+/// The launch exits on `ok`, and nobody would say that the files are not there.
+#[test]
+fn files_that_are_not_there_go_back_to_the_launch() {
+    let (path, dir, _file) = folder();
+    let (_primary, rx) = primary(&path);
+    assert!(forward(&path, &[dir.file("missing.svg"), dir.file("gone.svg")]).is_err());
+    assert!(rx.try_recv().is_err(), "nothing was delivered");
+    // The app is there all the same.
+    forward(&path, &[]).unwrap();
+}
+
+#[test]
+fn a_launch_without_a_file_that_is_there_only_asks() {
+    let (_path, dir, file) = folder();
+    let missing = dir.file("missing.svg");
+    assert!(to_hand_over(std::slice::from_ref(&missing)).is_empty());
+    let some = [missing, file];
+    assert_eq!(to_hand_over(&some), some);
+}
+
 /// Whoever connects without having read the file learns nothing that it could use, and hands nothing over.
 #[test]
 fn a_stranger_gets_a_challenge_and_nothing_else() {
@@ -94,7 +114,7 @@ fn garbage_and_oversized_messages_are_refused() {
     let many = format!("{}\n", json!({ "files": vec![file.clone(); MAX_FILES + 1] }));
     assert!(send_raw(&path, many.as_bytes()).is_err());
     let relative = format!("{}\n", json!({ "files": ["a b.svg", 7] }));
-    assert_eq!(send_raw(&path, relative.as_bytes()).unwrap(), json!({ "ok": true }));
+    assert_eq!(send_raw(&path, relative.as_bytes()).unwrap(), json!({ "ok": false }));
     assert!(rx.try_recv().is_err(), "nothing was delivered");
 }
 
