@@ -379,7 +379,19 @@ pub struct Recovery {
     /// heartbeat it wrote there: that one doesn't make them look running, a newer one does (their
     /// app was only paused and came back).
     adopted: BTreeMap<String, i64>,
+    /// The copy name each document (by uid) got in this session's area: a copy still being written
+    /// isn't in the store yet, and no other document may take its name.
+    names: BTreeMap<u64, String>,
+    written: Written,
 }
+
+/// The newest snapshot written to each copy, by the copy's name ([`RecoveryJob::order`]). Two writes
+/// of one copy can be under way (the timer's on the background worker, and one at the end of the
+/// session): the older never replaces the newer.
+type Written = Arc<Mutex<BTreeMap<String, u64>>>;
+
+/// The next [`RecoveryJob::order`].
+static ORDER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Recovery {
     /// Keep copies in `store` (instead of a folder).
@@ -507,6 +519,7 @@ pub fn release(s: &mut Session) {
     for st in &mut s.docs {
         st.recovery = None;
     }
+    s.recovery.names.clear();
     let Some(Own { store, area, hold, .. }) = s.recovery.own.take() else { return };
     let mine = |n: &String| n.split_once('/').is_some_and(|(a, _)| a == area);
     for name in store.list().unwrap_or_default().iter().filter(|n| mine(n)) {
@@ -523,6 +536,7 @@ pub fn leave(s: &mut Session) {
     for st in &mut s.docs {
         st.recovery = None;
     }
+    s.recovery.names.clear();
     let Some(Own { store, area, hold, beats }) = s.recovery.own.take() else { return };
     if beats {
         // Best effort: if the heartbeat stays, the copies are offered once it is stale.
@@ -657,6 +671,9 @@ pub struct RecoveryJob {
     pub file: String,
     /// The document's title (status messages).
     pub title: String,
+    /// Later snapshots have higher numbers ([`Written`]).
+    order: u64,
+    written: Written,
     meta: Meta,
     save: SaveJob,
 }
@@ -686,6 +703,10 @@ impl RecoveryJob {
         let meta_bytes = serde_json::to_vec_pretty(&meta).map_err(|e| e.to_string())?;
         let area = self.file.split_once('/').map_or("", |(a, _)| a);
         let _turn = WRITES.lock().unwrap_or_else(|e| e.into_inner());
+        if self.written.lock().unwrap_or_else(|e| e.into_inner()).get(&self.file).is_some_and(|newest| *newest > self.order) {
+            // A later snapshot of the document is in the store already.
+            return Ok(json!({ "file": self.file, "title": self.title, "bytes": 0, "imageBytes": 0 }));
+        }
         let have: BTreeSet<String> = if images.is_empty() { BTreeSet::new() } else { store.list()?.into_iter().collect() };
         let mut image_bytes = 0;
         for (blob, data) in images {
@@ -709,9 +730,15 @@ impl RecoveryJob {
         }
         store.write(&format!("{}{DOC_EXT}", self.file), bytes)?;
         store.write(&meta_name, &meta_bytes)?;
+        self.written.lock().unwrap_or_else(|e| e.into_inner()).insert(self.file.clone(), self.order);
         // Images this copy no longer shows, nor any other.
         sweep(store, area);
         Ok(json!({ "file": self.file, "title": self.title, "bytes": bytes.len(), "imageBytes": image_bytes }))
+    }
+
+    /// Does the copy hold the content of document `st`, as far as saving goes?
+    pub fn holds(&self, st: &DocState) -> bool {
+        self.uid == st.uid && st.same_content(self.save.snapshot())
     }
 
     /// Once stored: the document (if still open) remembers the copy, so it isn't written again
@@ -732,14 +759,23 @@ fn object_count(doc: &Document) -> usize {
     doc.layers.iter().map(|l| l.count()).sum()
 }
 
-/// Why document `st` gets no recovery copy now, if it doesn't: unchanged since its last copy (or
-/// never changed), or complex while the preference turns Data Recovery off for those.
-pub fn skip_reason(s: &Session, st: &DocState) -> Option<&'static str> {
+/// Why document `st` needs no recovery copy, if it doesn't: unchanged since its last one, or never
+/// changed.
+fn up_to_date(st: &DocState) -> Option<&'static str> {
     if !st.is_dirty() {
         return Some("no unsaved changes");
     }
     if st.recovery.as_ref().is_some_and(|c| st.same_content(&c.doc)) {
         return Some("unchanged since its last recovery copy");
+    }
+    None
+}
+
+/// Why document `st` gets no recovery copy now, if it doesn't: it needs none ([`up_to_date`]), or
+/// it is complex while the preference turns Data Recovery off for those.
+pub fn skip_reason(s: &Session, st: &DocState) -> Option<&'static str> {
+    if let Some(why) = up_to_date(st) {
+        return Some(why);
     }
     if s.prefs.recovery_off_for_complex && object_count(&st.doc) > COMPLEX_OBJECTS {
         return Some("complex document (Data Recovery is off for complex documents)");
@@ -772,6 +808,21 @@ fn fresh_name(area: &str, stem: &str, taken: &[String]) -> String {
 /// when it has none and a copy is needed) → (jobs, skipped: `[{title, reason}]` for modified
 /// documents that get none).
 pub fn jobs(s: &mut Session, store: &Arc<dyn RecoveryStore>) -> Result<(Vec<RecoveryJob>, Vec<Value>)> {
+    jobs_for(s, store, skip_reason)
+}
+
+/// [`jobs`] when the app is about to be ended with nobody asked about saving: every modified
+/// document whose copy isn't up to date, complex ones too. The preference that leaves those out
+/// spares the user the pauses while working, and here the work would be gone.
+pub fn last_jobs(s: &mut Session, store: &Arc<dyn RecoveryStore>) -> Result<Vec<RecoveryJob>> {
+    jobs_for(s, store, |_, st| up_to_date(st)).map(|(jobs, _)| jobs)
+}
+
+fn jobs_for(
+    s: &mut Session,
+    store: &Arc<dyn RecoveryStore>,
+    skip_reason: fn(&Session, &DocState) -> Option<&'static str>,
+) -> Result<(Vec<RecoveryJob>, Vec<Value>)> {
     // Copies another app removed are written again.
     repair(s);
     let skipped: Vec<Value> = s
@@ -786,20 +837,27 @@ pub fn jobs(s: &mut Session, store: &Arc<dyn RecoveryStore>) -> Result<(Vec<Reco
     let area = claim(s, store)?;
     let mut taken: Vec<String> =
         copies_in(&store.list().map_err(EngineError::Other)?).into_iter().filter(|(a, _)| *a == area).map(|(_, f)| f).collect();
-    taken.extend(s.documents().iter().filter_map(|d| d.recovery.as_ref()).map(|c| c.file.clone()));
+    taken.extend(open_copies(s));
+    let open: BTreeSet<u64> = s.documents().iter().map(|d| d.uid).collect();
+    let in_area = |file: &str| file.split_once('/').is_some_and(|(a, _)| a == area);
+    s.recovery.names.retain(|uid, file| open.contains(uid) && in_area(file));
+    let mut names = s.recovery.names.clone();
+    taken.extend(names.values().cloned());
     let native = fileio::format("vectorcraft").ok_or_else(|| EngineError::Other("no native format".into()))?;
     let saved = store.now();
     let mut out = vec![];
     for st in s.documents().iter().filter(|st| skip_reason(s, st).is_none()) {
         let title = st.title();
-        let file = match &st.recovery {
-            Some(c) => c.file.clone(),
-            None => {
+        let file = match (&st.recovery, names.get(&st.uid)) {
+            (Some(c), _) => c.file.clone(),
+            (None, Some(f)) => f.clone(),
+            (None, None) => {
                 let f = fresh_name(&area, &safe_stem(&title), &taken);
                 taken.push(f.clone());
                 f
             }
         };
+        names.insert(st.uid, file.clone());
         // Written as a save writes it, links relative to the document's own file.
         let plan = SavePlan {
             mode: SaveMode::Copy,
@@ -822,8 +880,10 @@ pub fn jobs(s: &mut Session, store: &Arc<dyn RecoveryStore>) -> Result<(Vec<Reco
             // Filled in as the copy is written.
             images: BTreeMap::new(),
         };
-        out.push(RecoveryJob { uid: st.uid, file, title, meta, save });
+        let order = ORDER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        out.push(RecoveryJob { uid: st.uid, file, title, order, written: s.recovery.written.clone(), meta, save });
     }
+    s.recovery.names = names;
     Ok((out, skipped))
 }
 
@@ -1012,6 +1072,7 @@ fn restore_one(s: &mut Session, store: &Arc<dyn RecoveryStore>, file: &str) -> R
     let area = claim(s, store)?;
     let mut taken: Vec<String> = copies_in(&store.list().map_err(EngineError::Other)?).into_iter().map(|(_, f)| f).collect();
     taken.extend(open_copies(s));
+    taken.extend(s.recovery.names.values().cloned());
     let stem = file.rsplit('/').next().unwrap_or(file);
     let mine = match format!("{area}/{stem}") {
         f if taken.contains(&f) => fresh_name(&area, stem, &taken),

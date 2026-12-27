@@ -89,6 +89,13 @@ impl eframe::App for App {
             discard_marked_text();
         }
     }
+    /// The Windows session ends: nobody will be asked about saving. The changed documents go to Data
+    /// Recovery and the preferences, with the window's place as of the last frame, to their file, at
+    /// both notices; the second writes only what changed or failed. Called off, the app goes on as it
+    /// was.
+    fn on_session_end(&mut self, ending: &eframe::SessionEnding) {
+        file_access::unconfined(|| end_session(&mut self.app, ending, |app| save_prefs(app)));
+    }
     fn on_exit(&mut self) {
         #[cfg(not(target_os = "macos"))]
         single_instance::refuse_more();
@@ -140,6 +147,17 @@ impl App {
         if self.app.ui.status == "quit" {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
+    }
+}
+
+/// What each notice of the end of the session does ([`App::on_session_end`]).
+pub(crate) fn end_session(app: &mut LocalvectorApp, ending: &eframe::SessionEnding, save_preferences: impl FnOnce(&mut LocalvectorApp)) {
+    match ending.phase {
+        eframe::SessionEndPhase::Query | eframe::SessionEndPhase::Ending => {
+            log::info!("the session is ending ({:?})", ending.phase);
+            app.save_for_session_end(save_preferences);
+        }
+        eframe::SessionEndPhase::Cancelled => log::info!("the session goes on"),
     }
 }
 

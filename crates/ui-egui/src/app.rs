@@ -110,6 +110,7 @@ impl LocalvectorApp {
             ui_ctx: None,
             ui_fonts: Default::default(),
             updates_rt: Default::default(),
+            closing: Default::default(),
             frame_rate: Default::default(),
             canvas_rect: None,
             hover_doc: None,
@@ -300,6 +301,8 @@ impl LocalvectorApp {
         // them, even if the worker below finishes them during this same tick.
         ctx.data_mut(|d| d.insert_temp(egui::Id::unique("clipboard.pending-at-tick"), self.clipboard_publishing.is_pending()));
         background::poll(self);
+        // Those the end of a session that was called off left under way.
+        self.finish_last_copies(None);
         screen_color::poll(self, ctx);
         opening::poll(self);
         plugin_runs::poll(self);

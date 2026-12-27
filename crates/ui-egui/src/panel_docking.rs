@@ -1161,14 +1161,15 @@ pub(crate) fn show(app: &mut LocalvectorApp, ui: &mut egui::Ui) {
     forward_keys(app, &ctx, output.forwarded_events, output.forwarded_modifiers);
 }
 
-/// Whether a modal is open: a dialog, About, the command palette, a native file dialog, or a
-/// window behind the modal backdrop last frame (export progress, plug-in runs). Floating panels
+/// Whether a modal is open: a dialog, About, the command palette, a native file dialog, the card of
+/// an update, or a window behind the modal backdrop last frame (export progress, plug-in runs). Floating panels
 /// in OS windows of their own take no input meanwhile, as the main window behind it takes none.
 pub(crate) fn modal_open(app: &LocalvectorApp, ctx: &egui::Context) -> bool {
     app.ui.dialog.is_some()
         || app.ui.about
         || app.ui.palette_open
         || app.file_dialog_open()
+        || crate::widgets::card_open(ctx)
         || ctx.memory(|m| m.areas().is_visible(&crate::dialogs::modal::backdrop()))
 }
 

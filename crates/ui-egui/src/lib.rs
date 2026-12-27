@@ -27,6 +27,7 @@ mod brand;
 pub mod canvas;
 pub mod chrome;
 mod clipboard_probe;
+mod closing;
 pub mod community;
 pub mod control;
 pub mod credits;
@@ -174,6 +175,8 @@ pub struct LocalvectorApp {
     /// Installed fonts added to the UI's for characters its own fonts lack (CJK names…).
     ui_fonts: ui_fonts::UiFonts,
     pub(crate) updates_rt: updates_ui::Runtime,
+    /// What holds an update back and what the end of the session writes ([`closing`]).
+    pub(crate) closing: closing::Closing,
     /// The status bar's frame rate ([`frame_rate`]).
     frame_rate: frame_rate::FrameRate,
     /// Canvas rect of the last frame (screen points), for control-channel coordinate mapping.

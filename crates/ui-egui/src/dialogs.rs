@@ -599,8 +599,13 @@ pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
     if !revolve_gizmo::active(&d) {
         revolve_gizmo::clear(ctx);
     }
+    let opened = ctx.data(|m| m.get_temp::<String>(shown_id)).as_deref() != Some(d.kind.as_str());
+    if opened {
+        // It would open under the card of an update, which has the keyboard.
+        crate::updates_ui::step_aside(app);
+    }
     let focus_first = ctx.data_mut(|m| {
-        if m.get_temp::<String>(shown_id).as_deref() != Some(d.kind.as_str()) {
+        if opened {
             m.insert_temp(shown_id, d.kind.clone());
             m.insert_temp(focus_id, true);
         }

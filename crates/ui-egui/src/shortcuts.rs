@@ -179,6 +179,11 @@ pub fn handle(app: &mut LocalvectorApp, ctx: &egui::Context) {
         return;
     }
     ctx.input(|i| crate::shortcut_editor::note_backtick_text(&i.events));
+    // Nothing behind a card takes a key.
+    if crate::widgets::card_open(ctx) {
+        crate::ime::controls_without_editor(app, ctx);
+        return;
+    }
     if !(ctx.input(|input| input.focused) || app.forwarded_frame && ctx.viewport_id() == egui::ViewportId::ROOT) {
         crate::ime::controls_without_editor(app, ctx);
         return;

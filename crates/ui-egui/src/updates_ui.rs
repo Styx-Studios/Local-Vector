@@ -40,6 +40,17 @@ pub(crate) fn check(app: &mut LocalvectorApp) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
+/// Take the offer of an update off the screen, before the app opens a dialog of its own: the card
+/// would cover it and keep its keys. The next start, or a check the person asks for, offers it again.
+pub(crate) fn step_aside(app: &mut LocalvectorApp) {
+    if let Some(updater) = &mut app.updates_rt.updater {
+        // Whether an offer was there makes no difference.
+        updater.dismiss_offer();
+        updater.dismiss_status();
+    }
+    app.updates_rt.manual_window_open = false;
+}
+
 /// Whether the check at start runs: the preference, on by default. The decision is a function of
 /// its own because really calling the check goes to the network, which tests don't.
 fn check_at_start_enabled(prefs: &Prefs) -> bool {
@@ -80,10 +91,10 @@ pub(crate) fn offer_for_test(app: &mut LocalvectorApp, dir: &std::path::Path) {
 
 pub(crate) fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
     {
-        // The restart helper is scheduled before the app closes, so no update starts over unsaved work.
-        let clean = !crate::unsaved::any_dirty(app);
+        // The restart helper is scheduled before the app closes, so no update starts over open work.
+        let can_close = app.updates_rt.updater.is_some() && !app.holds_open_work(ctx, std::time::Instant::now());
         let Some(updater) = &mut app.updates_rt.updater else { return };
-        match updater.show_if(ctx, clean) {
+        match updater.show_if(ctx, can_close) {
             Action::OpenUrl(url) => app.open_url(&url),
             Action::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             Action::None => {}

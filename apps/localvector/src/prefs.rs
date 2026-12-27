@@ -94,30 +94,45 @@ pub(crate) fn load_prefs(app: &mut LocalvectorApp, saved: Option<localvector_ui_
 /// Save what this window changed since it last read or saved the preferences, merged into the
 /// file as it is now ([`merge_changes`]): another Local Vector window open at the same time, which
 /// read the file before this one saved, then keeps this window's changes when it saves or quits
-/// (#4625). Nothing is written when nothing changed.
+/// (#4625). Nothing is written when nothing changed. A failed write keeps the previous file, goes to
+/// the log and is tried again on the next save.
 pub(crate) fn save_prefs(app: &LocalvectorApp) {
     if !prefs_enabled() || KEEP_UI_PREFS.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
     let Some(p) = prefs_path() else { return };
-    let Ok(mine) = prefs_value(app) else { return };
+    note_failure(save_changes(app, &p).err().map(|e| format!("{}: {e}", p.display())));
+}
+
+/// Log why the preferences weren't saved, once per reason: they are tried again every
+/// [`SAVE_EVERY`].
+fn note_failure(why: Option<String>) {
+    static LAST: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(why) = why.as_ref().filter(|_| *last != why) {
+        log::warn!("the preferences couldn't be saved: {why}");
+    }
+    *last = why;
+}
+
+/// [`save_prefs`] to the file `p`.
+fn save_changes(app: &LocalvectorApp, p: &std::path::Path) -> std::io::Result<()> {
+    let mine = prefs_value(app)?;
     let base = saved_base();
     if base.as_ref().is_some_and(|b| same_lasting(b, &mine)) {
-        return;
+        return Ok(());
     }
     // The file as another window may have saved it since (none, or unreadable: this one's own).
-    let on_disk = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
+    let on_disk = std::fs::read(p).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
     let merged = match (base.as_ref(), on_disk) {
         (Some(base), Some(on_disk)) => merge_changes(base, &mine, on_disk),
         _ => mine.clone(),
     };
-    let _ = std::fs::create_dir_all(p.parent().unwrap_or(std::path::Path::new(".")));
-    let Ok(bytes) = serde_json::to_vec_pretty(&merged) else { return };
-    // Preferences are best effort: a failed write keeps the previous file, and the changes are
-    // tried again on the next save.
-    if fileio::write_atomic(&p, &bytes).is_ok() {
-        set_saved_base(Some(mine));
-    }
+    std::fs::create_dir_all(p.parent().unwrap_or(std::path::Path::new(".")))?;
+    let bytes = serde_json::to_vec_pretty(&merged)?;
+    fileio::write_atomic(p, &bytes)?;
+    set_saved_base(Some(mine));
+    Ok(())
 }
 
 /// How often [`save_prefs_soon`] looks for changes to save.

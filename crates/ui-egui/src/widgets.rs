@@ -89,6 +89,12 @@ impl<T> std::fmt::Debug for HashOnly<T> {
     }
 }
 
+/// Whether an egui modal covers this window: the card of an update, or the result of a check for one.
+/// Its keys are its own. The app's dialogs are windows, not modals: see [`crate::state::UiState::dialog`].
+pub(crate) fn card_open(ctx: &egui::Context) -> bool {
+    ctx.memory(|m| m.top_modal_layer().is_some())
+}
+
 /// `parent.with(salt)` for a salt that needs only `Hash`.
 pub(crate) fn id_with(parent: egui::Id, salt: impl std::hash::Hash) -> egui::Id {
     parent.with(HashOnly(salt))

@@ -1,0 +1,530 @@
+//! What holds an update back, what the end of the session writes, and whose the keyboard is under
+//! the card of an update.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::channel;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use egui::{Event, Key, Modifiers, Pos2};
+use localvector_engine::Session;
+use localvector_engine::cmd::recovery::{FolderStore, Lock, MemoryStore, RecoveryStore};
+use localvector_testkit::TestDir;
+use serde_json::{Value, json};
+
+use super::{Progress, STUCK};
+use crate::state::Dialog;
+use crate::{LocalvectorApp, Services, background, recovery, updates_ui};
+
+/// A store in memory whose disk can be full, or slow.
+#[derive(Default)]
+struct Disk {
+    copies: MemoryStore,
+    full: AtomicBool,
+    /// Held by the test: a write waits for it.
+    busy: Mutex<()>,
+}
+
+impl RecoveryStore for Disk {
+    fn list(&self) -> Result<Vec<String>, String> {
+        self.copies.list()
+    }
+    fn read(&self, name: &str) -> Result<Vec<u8>, String> {
+        self.copies.read(name)
+    }
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
+        let _busy = self.busy.lock().unwrap();
+        if self.full.load(Ordering::SeqCst) {
+            return Err("the disk is full".into());
+        }
+        self.copies.write(name, bytes)
+    }
+    fn remove(&self, name: &str) -> Result<(), String> {
+        self.copies.remove(name)
+    }
+    fn location(&self) -> String {
+        self.copies.location()
+    }
+    fn lock(&self, area: &str) -> Result<Lock, String> {
+        self.copies.lock(area)
+    }
+}
+
+/// An app that keeps its recovery copies in `store`, with nothing open.
+fn app_in(store: Arc<dyn RecoveryStore>) -> LocalvectorApp {
+    LocalvectorApp::new(Session::new(), Services { recovery_store: Some(store), ..Default::default() })
+}
+
+/// A new document; `dirty`: with a rectangle in it.
+fn new_doc(app: &mut LocalvectorApp, dirty: bool) {
+    app.run("file.new", json!({"width": 200, "height": 100})).unwrap();
+    if dirty {
+        rectangle(app);
+    }
+}
+
+fn rectangle(app: &mut LocalvectorApp) {
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 50, "height": 20})).unwrap();
+}
+
+fn copies(store: &dyn RecoveryStore) -> usize {
+    store.list().unwrap().iter().filter(|n| n.ends_with(".vectorcraft")).count()
+}
+
+/// The documents the next launch after a session that ended offers: their titles and how many
+/// objects each has.
+fn next_launch(store: Arc<dyn RecoveryStore>) -> Vec<(String, usize)> {
+    let mut app = app_in(store);
+    if !recovery::offer(&mut app) {
+        return vec![];
+    }
+    crate::dialogs::confirm(&mut app).unwrap();
+    let mut offered: Vec<_> = app.session.documents().iter().map(|d| (d.title(), d.doc.node_count())).collect();
+    offered.sort();
+    offered
+}
+
+/// Both notices of a session that ends, with preferences to write.
+fn session_ends(app: &mut LocalvectorApp) -> usize {
+    let mut saves = 0;
+    app.save_for_session_end(|_| saves += 1);
+    let left = app.save_for_session_end(|_| saves += 1);
+    assert_eq!(saves, 2, "the preferences are written at both notices");
+    left
+}
+
+#[test]
+fn the_end_of_the_session_keeps_every_changed_document() {
+    let store = Arc::new(MemoryStore::default());
+    let mut app = app_in(store.clone());
+    // The timer is off, and complex documents are left out of it: neither matters now.
+    app.session.prefs.autosave_recovery = false;
+    app.session.prefs.recovery_off_for_complex = true;
+    new_doc(&mut app, true);
+    new_doc(&mut app, false);
+    new_doc(&mut app, true);
+    rectangle(&mut app);
+    let nodes = |app: &LocalvectorApp, i: usize| app.session.documents()[i].doc.node_count();
+    let expected = vec![("Untitled-1 [Recovered]".to_string(), nodes(&app, 0)), ("Untitled-3 [Recovered]".to_string(), nodes(&app, 2))];
+    assert_eq!(session_ends(&mut app), 0);
+    assert!(app.ui.dialog.is_none(), "nobody would answer a question");
+    drop(app);
+    assert_eq!(next_launch(store), expected);
+}
+
+#[test]
+fn the_copies_reach_the_disk() {
+    let dir = TestDir::new();
+    let folder = dir.file("recovery");
+    let mut app = app_in(Arc::new(FolderStore::new(folder.clone())));
+    new_doc(&mut app, true);
+    assert_eq!(session_ends(&mut app), 0);
+    drop(app);
+    assert_eq!(next_launch(Arc::new(FolderStore::new(folder))).len(), 1);
+}
+
+#[test]
+fn a_complex_document_is_kept_too() {
+    let store = Arc::new(MemoryStore::default());
+    let mut app = app_in(store.clone());
+    app.session.prefs.recovery_off_for_complex = true;
+    new_doc(&mut app, true);
+    // Over the limit the preference has, without the time it takes to draw as much.
+    let st = app.session.doc_mut().unwrap();
+    let doc = Arc::make_mut(&mut st.doc);
+    let object = doc.layers[0].children().unwrap()[0].clone();
+    let first = 1_000_000;
+    let many = (0..=localvector_engine::cmd::recovery::COMPLEX_OBJECTS as u64).map(|n| {
+        let mut object = object.clone();
+        Arc::make_mut(&mut object).id = localvector_doc::NodeId(first + n);
+        object
+    });
+    doc.layers[0].children_mut().unwrap().extend(many);
+    app.run("file.recovery.save", json!({})).unwrap();
+    assert_eq!(copies(store.as_ref()), 0, "the timer leaves it out");
+    // As long as it takes: a debug build is slow.
+    app.save_for_session_end(|_| {});
+    app.finish_last_copies(Some(Instant::now() + Duration::from_secs(120)));
+    assert_eq!(copies(store.as_ref()), 1);
+}
+
+#[test]
+fn only_what_changed_is_written_again() {
+    let store = Arc::new(MemoryStore::default());
+    let mut app = app_in(store.clone());
+    new_doc(&mut app, true);
+    app.save_for_session_end(|_| {});
+    let read = || store.list().unwrap().iter().find(|n| n.ends_with(".vectorcraft")).map(|n| store.read(n).unwrap()).unwrap();
+    let first = app.session.doc().unwrap().recovery.clone().expect("copied");
+    app.save_for_session_end(|_| {});
+    let again = app.session.doc().unwrap().recovery.clone().unwrap();
+    assert!(Arc::ptr_eq(&first.doc, &again.doc), "unchanged: the copy stands");
+    let before = read();
+    rectangle(&mut app);
+    app.save_for_session_end(|_| {});
+    assert_ne!(read(), before, "changed: written again");
+    assert_eq!(copies(store.as_ref()), 1);
+}
+
+#[test]
+fn a_copy_the_disk_refused_is_tried_again() {
+    let store = Arc::new(Disk::default());
+    let mut app = app_in(store.clone());
+    new_doc(&mut app, true);
+    store.full.store(true, Ordering::SeqCst);
+    assert_eq!(app.save_for_session_end(|_| {}), 0, "refused, not under way");
+    assert_eq!(copies(store.as_ref()), 0);
+    store.full.store(false, Ordering::SeqCst);
+    app.save_for_session_end(|_| {});
+    assert_eq!(copies(store.as_ref()), 1);
+}
+
+#[test]
+fn a_slow_disk_does_not_hold_the_session() {
+    let store = Arc::new(Disk::default());
+    let mut app = app_in(store.clone());
+    new_doc(&mut app, true);
+    let busy = store.busy.lock().unwrap();
+    let mut saved = false;
+    let start = Instant::now();
+    assert_eq!(app.save_for_session_end(|_| saved = true), 1, "still being written");
+    assert!(saved, "the preferences don't wait for the copies");
+    let took = start.elapsed();
+    assert!(took < Duration::from_secs(4), "it took {took:?} of the five seconds there are");
+    // The second notice waits for the same copy instead of starting another.
+    assert_eq!(app.save_for_session_end(|_| {}), 1);
+    drop(busy);
+    // The session goes on after all: the app picks the copy up.
+    app.finish_last_copies(Some(Instant::now() + Duration::from_secs(30)));
+    assert_eq!(copies(store.as_ref()), 1);
+    assert!(app.session.doc().unwrap().recovery.is_some());
+}
+
+/// The timer's copy is on the worker, older than what the end of the session writes: whichever ends
+/// last, the newer one stays.
+#[test]
+fn an_older_copy_never_replaces_the_last_one() {
+    let store = Arc::new(Disk::default());
+    let shared: background::SharedWriteFn = Arc::new(|_: &str, _: &[u8]| Ok(()));
+    let mut app = LocalvectorApp::new(Session::new(), Services { recovery_store: Some(store.clone()), write_shared: Some(shared), ..Default::default() });
+    new_doc(&mut app, true);
+    let recovery_store: Arc<dyn RecoveryStore> = store.clone();
+    let (older, _) = localvector_engine::cmd::recovery::jobs(&mut app.session, &recovery_store).unwrap();
+    rectangle(&mut app);
+    let nodes = app.session.doc().unwrap().doc.node_count();
+    app.save_for_session_end(|_| {});
+    older[0].write(store.as_ref()).unwrap();
+    assert_eq!(copies(store.as_ref()), 1, "one document, one copy");
+    drop(app);
+    assert_eq!(next_launch(store), [("Untitled-1 [Recovered]".to_string(), nodes)]);
+}
+
+#[test]
+fn a_panic_in_the_preferences_does_not_lose_the_copies() {
+    let store = Arc::new(MemoryStore::default());
+    let mut app = app_in(store.clone());
+    new_doc(&mut app, true);
+    app.save_for_session_end(|_| panic!("a test's"));
+    assert_eq!(copies(store.as_ref()), 1);
+}
+
+/// Whether the card of an update may close the app now.
+fn can_close(app: &mut LocalvectorApp) -> bool {
+    !app.holds_open_work(&egui::Context::default(), Instant::now())
+}
+
+/// An app with a saved document.
+fn saved_app(services: Services) -> LocalvectorApp {
+    let mut app = LocalvectorApp::new(Session::new(), services);
+    new_doc(&mut app, false);
+    assert!(can_close(&mut app), "nothing to lose");
+    app
+}
+
+#[test]
+fn an_update_waits_for_everything_a_close_would_lose() {
+    type Case = (&'static str, fn(&mut LocalvectorApp));
+    let cases: &[Case] = &[
+        ("a changed document", rectangle),
+        ("a changed document behind another", |app| {
+            rectangle(app);
+            new_doc(app, false);
+        }),
+        ("a dialog", |app| app.ui.dialog = Some(Dialog::new("newDocument", json!({})))),
+        ("a drag or a preview", |app| app.session.begin_interaction("Move").unwrap()),
+        ("a file dialog", |app| {
+            app.services.start_pick = Some(Box::new(|_| {
+                let (answer, paths) = channel();
+                // The dialog stays up: whoever would answer is not dropped.
+                std::mem::forget(answer);
+                Some(paths)
+            }));
+            // It answers later.
+            let _ = app.run("file.open", json!({}));
+            assert!(app.file_dialog_open());
+        }),
+        ("input the control channel has yet to give", |app| app.synthetic.push(Event::Text("a".into()))),
+    ];
+    for (what, open) in cases {
+        let mut app = saved_app(Services::default());
+        open(&mut app);
+        assert!(!can_close(&mut app), "{what}: the update closes over it");
+    }
+}
+
+#[test]
+fn an_update_waits_for_work_in_the_background() {
+    let shared: background::SharedWriteFn = Arc::new(|_: &str, _: &[u8]| Ok(()));
+    let mut app = saved_app(Services { write_shared: Some(shared), ..Default::default() });
+    let (go, wait) = channel::<()>();
+    // Saves, exports and prints run there.
+    background::run(
+        &mut app,
+        true,
+        "Printing".into(),
+        None,
+        move |_| {
+            // Ends too when the test does.
+            let _ = wait.recv();
+            Ok(Value::Null)
+        },
+        |_, r| r,
+    )
+    .unwrap();
+    assert!(!can_close(&mut app));
+    go.send(()).unwrap();
+    background::wait_all(&mut app);
+    assert!(can_close(&mut app));
+}
+
+#[test]
+fn work_that_never_ends_does_not_hold_an_update_for_good() {
+    let (mut progress, start) = (Progress::default(), Instant::now());
+    assert!(!progress.moving(String::new(), start));
+    assert!(progress.moving("job 1".into(), start));
+    assert!(progress.moving("job 1".into(), start + STUCK - Duration::from_secs(1)));
+    assert!(!progress.moving("job 1".into(), start + STUCK), "nothing new for {STUCK:?}");
+    // It moved after all.
+    assert!(progress.moving("job 1, page 2".into(), start + STUCK));
+    assert!(progress.moving("job 1, page 2".into(), start + STUCK * 2 - Duration::from_secs(1)));
+}
+
+#[test]
+fn an_update_waits_for_a_held_button_and_for_text_being_typed() {
+    let mut app = saved_app(Services::default());
+    let ctx = egui::Context::default();
+    let at = Pos2::new(5.0, 5.0);
+    let press = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let mut pass = |events: Vec<Event>, field: bool| {
+        let mut text = String::from("Sky");
+        let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+            if field {
+                ui.text_edit_singleline(&mut text).request_focus();
+            }
+        });
+        out.textures_delta.clear();
+        app.holds_open_work(&ctx, Instant::now())
+    };
+    assert!(pass(vec![Event::PointerMoved(at), press(true)], false), "a button is down");
+    assert!(!pass(vec![press(false)], false), "let go, as on the card's own button");
+    assert!(pass(vec![], true), "a field has the keyboard");
+}
+
+/// The app's window without a system: each call of the frame, as eframe makes them.
+struct Window {
+    app: LocalvectorApp,
+    ctx: egui::Context,
+    dir: TestDir,
+}
+
+const SCREEN: egui::Vec2 = egui::vec2(1200.0, 800.0);
+
+impl Window {
+    /// With a rectangle selected on the canvas.
+    fn new() -> Self {
+        let mut app = LocalvectorApp::new(Session::new(), Services::default());
+        new_doc(&mut app, true);
+        let mut window = Self { app, ctx: egui::Context::default(), dir: TestDir::new() };
+        for _ in 0..3 {
+            window.frame(vec![]);
+        }
+        window
+    }
+
+    fn frame(&mut self, events: Vec<Event>) {
+        let mut raw = egui::RawInput { events, screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, SCREEN)), ..Default::default() };
+        self.app.raw_input_hook(&self.ctx, &mut raw);
+        let app = &mut self.app;
+        let mut out = self.ctx.run_ui(raw, |ui| {
+            app.tick(ui.ctx());
+            app.ui(ui);
+        });
+        out.textures_delta.clear();
+    }
+
+    /// Puts the card of an update up, unless it is.
+    fn offer(&mut self) {
+        if !self.card() {
+            updates_ui::offer_for_test(&mut self.app, &self.dir);
+        }
+        for _ in 0..3 {
+            self.frame(vec![]);
+        }
+        assert!(self.card() && crate::widgets::card_open(&self.ctx), "the card is up");
+    }
+
+    fn card(&self) -> bool {
+        self.app.updates_rt.updater.as_ref().is_some_and(|u| u.prompt_open())
+    }
+
+    fn press(&mut self, key: Key, modifiers: Modifiers) {
+        let event = |pressed| Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers };
+        self.frame(vec![Event::ModifiersChanged(modifiers), event(true)]);
+        self.frame(vec![event(false), Event::ModifiersChanged(Modifiers::NONE)]);
+        self.frame(vec![]);
+    }
+
+    /// What a key of the app could have changed.
+    fn state(&self) -> String {
+        let (app, st) = (&self.app, self.app.session.active().unwrap());
+        let dialog = app.ui.dialog.as_ref().map(|d| d.kind.clone());
+        format!(
+            "tool {}, undo {} redo {}, selected {}, dialog {dialog:?}, screen {}, panels {} {}, zoom {} center {:?}, palette {}, documents {}",
+            app.session.tool_id(),
+            st.history.undo.len(),
+            st.history.redo.len(),
+            st.selection.objects.len(),
+            app.ui.screen_mode,
+            app.ui.dock,
+            app.ui.toolbar,
+            app.views[0].zoom,
+            app.views[0].center,
+            app.ui.palette_open,
+            app.session.documents().len(),
+        )
+    }
+}
+
+/// Every kind of key the app takes: tools of one letter, Delete, arrows, Enter, Esc, Tab, chords.
+/// With the card up none acts; without it each does, or the test would prove nothing.
+#[test]
+fn no_key_reaches_the_app_under_the_card() {
+    let keys: &[(Key, Modifiers)] = &[
+        (Key::P, Modifiers::NONE),
+        (Key::T, Modifiers::NONE),
+        (Key::M, Modifiers::NONE),
+        (Key::F, Modifiers::NONE),
+        (Key::Delete, Modifiers::NONE),
+        (Key::Backspace, Modifiers::NONE),
+        (Key::ArrowRight, Modifiers::NONE),
+        (Key::ArrowUp, Modifiers::SHIFT),
+        (Key::Enter, Modifiers::NONE),
+        (Key::Tab, Modifiers::NONE),
+        (Key::Escape, Modifiers::NONE),
+        (Key::Z, Modifiers::COMMAND),
+        (Key::A, Modifiers::COMMAND | Modifiers::SHIFT),
+        (Key::N, Modifiers::COMMAND),
+        (Key::W, Modifiers::COMMAND),
+        (Key::Num0, Modifiers::COMMAND),
+    ];
+    for &(key, modifiers) in keys {
+        let mut window = Window::new();
+        if key == Key::Escape {
+            // Out of Full Screen Mode with Menu Bar.
+            window.app.run("view.screenMode", json!({"mode": 1})).unwrap();
+        }
+        window.offer();
+        let before = window.state();
+        window.press(key, modifiers);
+        assert_eq!(window.state(), before, "{modifiers:?} {key:?} acted under the card");
+        // Esc is the card's LATER.
+        updates_ui::step_aside(&mut window.app);
+        for _ in 0..3 {
+            window.frame(vec![]);
+        }
+        assert!(!window.card());
+        assert_eq!(window.state(), before);
+        window.press(key, modifiers);
+        assert_ne!(window.state(), before, "{modifiers:?} {key:?} does nothing without the card either");
+    }
+}
+
+/// Space held is the Hand tool: under the card a drag over the canvas moves nothing.
+#[test]
+fn space_and_a_drag_do_not_move_the_view_under_the_card() {
+    let mut window = Window::new();
+    let from = window.app.canvas_rect.unwrap().left_bottom() + egui::vec2(40.0, -40.0);
+    let drag = |window: &mut Window| {
+        let space = |pressed| Event::Key { key: Key::Space, physical_key: Some(Key::Space), pressed, repeat: false, modifiers: Modifiers::NONE };
+        let button = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        let to = from + egui::vec2(60.0, 0.0);
+        window.frame(vec![Event::PointerMoved(from)]);
+        window.frame(vec![space(true)]);
+        window.frame(vec![button(from, true)]);
+        window.frame(vec![Event::PointerMoved(to)]);
+        window.frame(vec![button(to, false)]);
+        window.frame(vec![space(false)]);
+    };
+    window.offer();
+    let before = window.state();
+    drag(&mut window);
+    assert_eq!(window.state(), before);
+    updates_ui::step_aside(&mut window.app);
+    for _ in 0..3 {
+        window.frame(vec![]);
+    }
+    drag(&mut window);
+    assert_ne!(window.state(), before, "without the card it does");
+}
+
+/// A key left over from a floating panel's own window was not typed at the card.
+#[test]
+fn a_key_from_another_window_does_not_press_the_card() {
+    let mut window = Window::new();
+    window.offer();
+    let key = |pressed| Event::Key { key: Key::Escape, physical_key: Some(Key::Escape), pressed, repeat: false, modifiers: Modifiers::NONE };
+    window.app.forwarded = vec![key(true), key(false)];
+    window.frame(vec![]);
+    window.frame(vec![]);
+    assert!(window.card(), "its Esc is the panel's");
+}
+
+/// A name being typed when the card comes up is taken as a click elsewhere takes it, and the field
+/// does not fight the card for the keyboard.
+#[test]
+fn a_rename_ends_when_the_card_comes_up() {
+    let mut window = Window::new();
+    let id = window.app.session.active().unwrap().doc.layers[0].id.0;
+    window.app.run("window.panel", json!({"panel": "layers"})).unwrap();
+    window.frame(vec![]);
+    let name = |window: &Window| window.app.session.active().unwrap().doc.layers[0].name.clone();
+    window.ctx.data_mut(|d| d.insert_temp(egui::Id::unique("layers-rename"), (id, name(&window))));
+    for _ in 0..3 {
+        window.frame(vec![]);
+    }
+    assert!(window.ctx.text_edit_focused(), "the name is being typed");
+    window.frame(vec![Event::Text("Sky".into())]);
+    window.offer();
+    assert!(name(&window).contains("Sky"), "{} lost what was typed", name(&window));
+    assert!(!window.ctx.text_edit_focused(), "the field gives the keyboard up");
+}
+
+#[test]
+fn the_offer_steps_aside_for_a_dialog_of_the_app() {
+    let mut window = Window::new();
+    window.offer();
+    // The taskbar's Close, a client of the control channel: a question of the app's own.
+    window.app.run("app.quit", json!({})).unwrap();
+    window.frame(vec![]);
+    assert_eq!(window.app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(crate::unsaved::KIND));
+    assert!(!window.card(), "the question would be under the card");
+}
+
+/// The card's button, over open work: nothing is installed.
+#[test]
+fn the_card_is_told_about_open_work() {
+    let mut window = Window::new();
+    assert!(window.app.holds_open_work(&window.ctx.clone(), Instant::now()), "the rectangle isn't saved");
+    window.app.session.doc_mut().unwrap().mark_saved();
+    assert!(!window.app.holds_open_work(&window.ctx.clone(), Instant::now()));
+}

@@ -42,6 +42,10 @@ pub struct Running {
 }
 
 impl Running {
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
+
     /// Does the progress window show it: neither hidden (Continue in Background) nor cancelled?
     fn shown(&self) -> bool {
         !self.hidden && !self.token.is_cancelled()

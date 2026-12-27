@@ -54,13 +54,17 @@ pub struct Running {
 }
 
 impl Running {
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
+
     /// Does the progress window show it: neither hidden (Continue in Background) nor cancelled?
     fn shown(&self) -> bool {
         !self.hidden && !self.token.is_cancelled()
     }
 
     /// The share of its colour layers traced, once they are known.
-    fn fraction(&self) -> Option<f32> {
+    pub(crate) fn fraction(&self) -> Option<f32> {
         let [done, total] = &*self.steps;
         let (done, total) = (done.load(Ordering::Relaxed), total.load(Ordering::Relaxed));
         (total > 0).then(|| done.min(total) as f32 / total as f32)
