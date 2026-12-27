@@ -17,20 +17,34 @@ use crate::state::Dialog;
 use crate::test_window::Window;
 use crate::{LocalvectorApp, Services, background, recovery, updates_ui};
 
-/// A store in memory whose disk can be full, or slow.
+/// A store in memory whose disk can be full, or slow, or not answer.
 #[derive(Default)]
 struct Disk {
     copies: MemoryStore,
     full: AtomicBool,
     /// Held by the test: a write waits for it.
     busy: Mutex<()>,
+    /// Nothing is read either: a folder on a network that is gone.
+    gone: AtomicBool,
+}
+
+impl Disk {
+    /// Waits while the folder is gone, but not for ever: a test that waits here has to fail.
+    fn answer(&self) {
+        let start = Instant::now();
+        while self.gone.load(Ordering::SeqCst) && start.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
 }
 
 impl RecoveryStore for Disk {
     fn list(&self) -> Result<Vec<String>, String> {
+        self.answer();
         self.copies.list()
     }
     fn read(&self, name: &str) -> Result<Vec<u8>, String> {
+        self.answer();
         self.copies.read(name)
     }
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
@@ -47,6 +61,7 @@ impl RecoveryStore for Disk {
         self.copies.location()
     }
     fn lock(&self, area: &str) -> Result<Lock, String> {
+        self.answer();
         self.copies.lock(area)
     }
 }
@@ -200,6 +215,25 @@ fn a_slow_disk_does_not_hold_the_session() {
     app.finish_last_copies(Some(Instant::now() + Duration::from_secs(30)));
     assert_eq!(copies(store.as_ref()), 1);
     assert!(app.session.doc().unwrap().recovery.is_some());
+}
+
+#[test]
+fn a_recovery_folder_that_is_gone_holds_neither_the_preferences_nor_the_session() {
+    let store = Arc::new(Disk::default());
+    let mut app = app_in(store.clone());
+    new_doc(&mut app, true);
+    store.gone.store(true, Ordering::SeqCst);
+    let start = Instant::now();
+    let mut saved = None;
+    assert_eq!(app.save_for_session_end(|_| saved = Some(start.elapsed())), 0, "nothing could be started");
+    let took = start.elapsed();
+    let saved = saved.expect("the preferences are written");
+    assert!(saved < Duration::from_secs(1), "the preferences waited {saved:?} for the folder");
+    assert!(took < Duration::from_secs(4), "it took {took:?} of the five seconds there are");
+    // It is back by the second notice.
+    store.gone.store(false, Ordering::SeqCst);
+    app.save_for_session_end(|_| {});
+    assert_eq!(copies(store.as_ref()), 1);
 }
 
 /// The end of the session was called off with a copy on its way to a slow disk, and the person quits without
