@@ -365,9 +365,11 @@ pub(crate) fn row_popup(app: &mut LocalvectorApp, ctx: &egui::Context, panel: Re
     let shown = ctx.memory(|m| m.area_rect(area_id));
     // A press outside it (not one that closes a dropdown the popup opened) or Escape puts it away.
     let pressed_outside = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| shown.is_some_and(|r| !r.contains(p))));
-    if pressed_outside && !egui::Popup::is_any_open(ctx) || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+    let last = pressed_outside && !egui::Popup::is_any_open(ctx);
+    if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
         return close(app);
     }
+
     let screen = ctx.content_rect();
     let left = panel.left() - POPUP_GAP - POPUP_W;
     let x = if left >= screen.left() + POPUP_GAP { left } else { (panel.right() + POPUP_GAP).min(screen.right() - POPUP_W - POPUP_GAP) };
@@ -395,6 +397,10 @@ pub(crate) fn row_popup(app: &mut LocalvectorApp, ctx: &egui::Context, panel: Re
             }
         });
     });
+    // Only now: the press took the keyboard from the field being typed in, which took its text as it was drawn.
+    if last {
+        close(app);
+    }
 }
 
 /// A row's name that edits the row when clicked ([`link`]), with the tooltip "Click to edit".

@@ -1228,6 +1228,32 @@ fn panels_a_row_opens_close_when_they_lose_focus() {
     assert_eq!((app.ui.transient_panel.as_deref(), stack_items(&app).len()), (None, 1));
 }
 
+/// A press outside a row's popup takes the number being typed in it before the popup goes; Escape drops it.
+#[test]
+fn a_press_outside_a_row_popup_takes_what_was_typed() {
+    for escape in [false, true] {
+        let mut app = app_with_rect();
+        let ctx = flyout_ctx();
+        let texts = frame_events(&ctx, &mut app, vec![], panel_and_flyout);
+        app_click(&ctx, &mut app, text_rect(&texts, "Stroke:").center(), panel_and_flyout);
+        for _ in 0..3 {
+            app_frame(&ctx, &mut app, vec![], panel_and_flyout);
+        }
+        let width = |app: &LocalvectorApp| stack_items(app).iter().find_map(|(_, width)| *width);
+        let before = width(&app);
+        let key = |key, pressed, modifiers| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers };
+        app_frame(&ctx, &mut app, vec![key(egui::Key::A, true, egui::Modifiers::COMMAND)], panel_and_flyout);
+        app_frame(&ctx, &mut app, vec![key(egui::Key::A, false, egui::Modifiers::NONE), egui::Event::Text("7".into())], panel_and_flyout);
+        assert_eq!(width(&app), before, "not taken yet");
+        if escape {
+            app_key(&ctx, &mut app, egui::Key::Escape, panel_and_flyout);
+        } else {
+            app_click(&ctx, &mut app, egui::pos2(150.0, 15.0), panel_and_flyout);
+        }
+        assert_eq!((width(&app), app.ui.transient_panel.as_deref()), (if escape { before } else { Some(7.0) }, None), "Escape: {escape}");
+    }
+}
+
 /// A row's popup opens beside the Appearance panel, level with the row whose link opened it: on
 /// the right here, where the panel leaves no room on its left. Escape puts it away.
 #[test]
