@@ -65,7 +65,8 @@ struct Asked {
 /// The open dialog as it came up, to tell whether the person changed anything in it.
 #[derive(Default)]
 struct DialogWatch {
-    kind: String,
+    /// [`crate::dialogs::question`]: another dialog of the same kind can follow it with other answers.
+    question: Option<egui::Id>,
     first: Map<String, Value>,
     touched: bool,
 }
@@ -83,8 +84,9 @@ impl DialogWatch {
             *self = Self::default();
             return;
         };
-        if self.kind != d.kind {
-            *self = Self { kind: d.kind.clone(), first: d.fields.clone(), touched: false };
+        let question = Some(crate::dialogs::question(d));
+        if self.question != question {
+            *self = Self { question, first: d.fields.clone(), touched: false };
             return;
         }
         self.touched |= hand;
@@ -96,7 +98,7 @@ impl DialogWatch {
     fn changed(&self, d: &Dialog) -> bool {
         let answers =
             |fields: &Map<String, Value>| fields.iter().filter(|(k, _)| is_an_answer(k)).map(|(k, v)| (k.clone(), v.clone())).collect::<Map<_, _>>();
-        self.kind == d.kind && answers(&self.first) != answers(&d.fields)
+        self.question == Some(crate::dialogs::question(d)) && answers(&self.first) != answers(&d.fields)
     }
 }
 

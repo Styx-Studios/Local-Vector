@@ -780,6 +780,23 @@ fn a_close_held_back_says_why_over_the_dialog() {
     }
 }
 
+/// Two commands ask for their options in dialogs of one kind: what the second starts with is no change the
+/// person made to the first.
+#[test]
+fn a_dialog_that_follows_one_of_its_kind_is_as_new() {
+    let asks = |command: &str, value: f64| Dialog::new("command", json!({"__command": command, "distance": value}));
+    let mut watch = super::DialogWatch::default();
+    let mut first = asks("object.path.offsetPath", 10.0);
+    watch.note(Some(&first), false);
+    watch.note(Some(&first), true);
+    first.fields.insert("distance".into(), json!(12.0));
+    assert!(watch.changed(&first));
+    let second = asks("object.move", 3.0);
+    assert!(!watch.changed(&second), "before a pass has seen it");
+    watch.note(Some(&second), true);
+    assert!(!watch.changed(&second));
+}
+
 /// Nothing to ask about: a dialog nobody touched holds no close.
 #[test]
 fn a_close_with_nothing_begun_goes_on() {

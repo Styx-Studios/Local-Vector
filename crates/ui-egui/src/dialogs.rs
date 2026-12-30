@@ -569,7 +569,7 @@ pub(crate) fn settle(app: &mut LocalvectorApp) {
 /// What tells the question `d` asks from the one before it: its kind, and for those that ask about
 /// something else each time, what. "Save changes?" of the next document is another question, and the
 /// key that answered the first is not its answer ([`answer_keys::asking`]).
-fn question(d: &Dialog) -> egui::Id {
+pub(crate) fn question(d: &Dialog) -> egui::Id {
     // Never a field the person edits: the dialog would be a new one at every letter.
     let about: &[&str] = match d.kind.as_str() {
         crate::unsaved::KIND => &["uid", "reason"],
