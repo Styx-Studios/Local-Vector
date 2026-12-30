@@ -718,6 +718,7 @@ fn document_sections(app: &mut LocalvectorApp, ui: &mut Ui) {
     }
     let artboards = app.session.active().map_or(0, |d| d.doc.artboards.len());
     if artboards > 1 {
+        let w = (ui.available_width() - 6.0) / 2.0;
         rearrange_button(app, ui, artboards, w);
     }
     divider(ui);
