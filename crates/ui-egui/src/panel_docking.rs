@@ -1207,8 +1207,9 @@ fn dock_style(ui: &egui::Ui) -> craft_ui::docking::DockStyle {
     let t = crate::theme::Tokens::get(ui.ctx());
     let mut style = craft_ui::docking::DockStyle::from_ui(ui);
     style.tab_height = 33.0;
-    // Narrower than the suite's 40: the default column has room for "Propriedades", "Camadas" and "Bibliotecas" whole.
-    style.drag_bar_width = 28.0;
+    // Narrower than the suite's 40, so that the default column has room for "Propriedades", "Camadas" and
+    // "Bibliotecas" whole. The band along the top of the strip drags the group too.
+    style.drag_bar_width = 16.0;
     style.background = t.panel;
     style.tab_background = t.tab_strip;
     style.active_background = t.button;
