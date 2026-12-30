@@ -164,6 +164,11 @@ impl LocalvectorApp {
         self.closing.asked = Some(Asked { what, let_go: false });
     }
 
+    /// Whether a close a person asked for has yet to run.
+    pub(crate) fn close_is_under_way(&self) -> bool {
+        self.closing.asked.is_some()
+    }
+
     /// Whether closing the app has to wait for the end of the pass: something is begun, or not saved.
     pub(crate) fn close_has_to_ask(&self, ctx: &egui::Context) -> bool {
         ctx.text_edit_focused() || self.ui.dialog.is_some() || self.drag_under_way(ctx) || unsaved::any_dirty(self)
@@ -212,6 +217,7 @@ impl LocalvectorApp {
         self.ui.palette_open = false;
         if self.drag_under_way(ctx) || !self.put_dialog_aside() {
             self.status(tl!("Something is still being edited. Finish or cancel it, then close."));
+            bring_back(ctx);
             return;
         }
         let closed = match asked.what {
@@ -225,6 +231,9 @@ impl LocalvectorApp {
         };
         if let Err(e) = closed {
             self.status(e);
+        }
+        if self.ui.dialog.is_some() {
+            bring_back(ctx);
         }
         ctx.request_repaint();
     }
@@ -395,6 +404,14 @@ impl LocalvectorApp {
                 Err(e) => log::warn!("no recovery copy of {}: {e}", job.title),
             }
         }
+    }
+}
+
+/// The close of a minimized window has something to say: back on the screen, where it can be answered.
+fn bring_back(ctx: &egui::Context) {
+    if ctx.input(|i| i.viewport().minimized) == Some(true) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
 }
 

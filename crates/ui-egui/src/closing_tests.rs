@@ -755,6 +755,30 @@ fn a_close_with_nothing_begun_goes_on() {
     assert!(window.close(), "the host closes it, and nothing holds it");
 }
 
+/// «Close window» on the taskbar: the question comes up at once, not when the person brings the window
+/// back to go on working.
+#[test]
+fn the_close_of_a_minimized_window_asks_at_once() {
+    let mut window = Window::new();
+    window.minimized = true;
+    window.frame(vec![]);
+    assert!(!window.close(), "the rectangle isn't saved");
+    assert_eq!(dialog(&window), Some(crate::unsaved::KIND));
+    assert!(!window.minimized, "the question is where it can be answered");
+
+    // Nothing to ask: it goes without coming back.
+    let mut window = Window::new();
+    saved(&mut window);
+    window.app.ui.dialog = Some(Dialog::new("newDocument", json!({})));
+    for _ in 0..3 {
+        window.frame(vec![]);
+    }
+    window.minimized = true;
+    window.frame(vec![]);
+    window.close();
+    assert_eq!((dialog(&window), window.app.ui.status.as_str(), window.minimized), (None, "quit", true));
+}
+
 #[test]
 fn a_close_puts_open_menus_aside() {
     let mut window = Window::new();

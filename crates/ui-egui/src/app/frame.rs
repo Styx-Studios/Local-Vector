@@ -36,6 +36,9 @@ impl LocalvectorApp {
             || self.synthetic_injected
             || !self.queued_screenshots.is_empty()
             || self.pending_screenshots.iter().any(|p| p.slot.is_none())
+            // Closed from the taskbar while minimized: it runs at the end of a UI pass, and would wait for
+            // the person to bring the window back to go under their eyes.
+            || self.close_is_under_way()
     }
 
     /// Capture the viewport identity and geometry (content and inner rectangles, pixels per point and

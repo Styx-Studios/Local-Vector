@@ -12,6 +12,9 @@ use crate::{LocalvectorApp, Services, updates_ui};
 pub(crate) struct Window {
     pub(crate) app: LocalvectorApp,
     pub(crate) ctx: egui::Context,
+    /// In the taskbar: only the logic of a frame runs, unless the one before asked for the UI too.
+    pub(crate) minimized: bool,
+    paints_hidden: bool,
     dir: TestDir,
 }
 
@@ -35,7 +38,7 @@ impl Window {
         let mut app = LocalvectorApp::new(Session::new(), Services::default());
         app.run("file.new", json!({"width": 200, "height": 100})).unwrap();
         app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 50, "height": 20})).unwrap();
-        let mut window = Self { app, ctx: egui::Context::default(), dir: TestDir::new() };
+        let mut window = Self { app, ctx: egui::Context::default(), minimized: false, paints_hidden: false, dir: TestDir::new() };
         for _ in 0..3 {
             window.frame(vec![]);
         }
@@ -64,14 +67,25 @@ impl Window {
     /// A frame of `raw` → what it asks of the window.
     fn frame_of(&mut self, mut raw: egui::RawInput) -> Vec<egui::ViewportCommand> {
         raw.screen_rect = Some(egui::Rect::from_min_size(Pos2::ZERO, SCREEN));
+        raw.viewports.entry(egui::ViewportId::ROOT).or_default().minimized = Some(self.minimized);
         self.app.raw_input_hook(&self.ctx, &mut raw);
         let app = &mut self.app;
+        let paints = !self.minimized || self.paints_hidden;
         let mut out = self.ctx.run_ui(raw, |ui| {
             app.tick(ui.ctx());
-            app.ui(ui);
+            if paints {
+                app.ui(ui);
+            }
         });
         out.textures_delta.clear();
-        out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.commands.clone()).unwrap_or_default()
+        let commands = out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.commands.clone()).unwrap_or_default();
+        self.paints_hidden = commands.contains(&egui::ViewportCommand::RequestPaintWhileHidden);
+        for command in &commands {
+            if let egui::ViewportCommand::Minimized(minimized) = command {
+                self.minimized = *minimized;
+            }
+        }
+        commands
     }
 
     /// Puts the card of an update up, unless it is.
