@@ -51,7 +51,8 @@ name and a role to screen readers through AccessKit (UI Automation on Windows, A
 run the app end to end with NVDA, Narrator or Orca: if something reads wrong or cannot be reached, please open an
 issue.
 
-`Ctrl+Tab` and `Ctrl+Shift+Tab` go through the open documents, as `Ctrl+F6` does. While a menu, a dialog or the command
+`Ctrl+Tab` and `Ctrl+Shift+Tab` go through the open documents, as `Ctrl+F6` does. With the cursor in a field
+they and `Ctrl+W` take what you typed there first. While a menu, a dialog or the command
 search is open, no key reaches the artwork behind it.
 
 The exception is the main window with no dialog open: there `Tab` shows and hides the panels, or goes to the Type

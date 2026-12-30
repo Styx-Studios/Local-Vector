@@ -221,13 +221,7 @@ impl LocalvectorApp {
     pub(crate) fn begin_closing_pass(&mut self, ctx: &egui::Context) {
         let Some(asked) = self.closing.asked.as_mut().filter(|asked| !asked.waits) else { return };
         asked.let_go = true;
-        if ctx.text_edit_focused() {
-            ctx.memory_mut(|m| {
-                if let Some(field) = m.focused() {
-                    m.surrender_focus(field);
-                }
-            });
-        }
+        crate::widgets::take_the_keyboard_from_a_field(ctx);
     }
 
     /// After a pass drew everything: the close on its way.

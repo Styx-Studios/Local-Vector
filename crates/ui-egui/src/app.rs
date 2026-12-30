@@ -534,6 +534,7 @@ impl LocalvectorApp {
         // A command run by a menu, panel or dialog in this pass may have queued its text copy
         // after the UI phase's input flush. Publish it now for the same reason as there.
         self.flush_clipboard_out(&ctx);
+        shortcuts::from_field::end_pass(self, &ctx);
         self.end_closing_pass(&ctx);
         if opening::long_operation_busy(self) {
             ctx.set_cursor_icon(egui::CursorIcon::Progress);

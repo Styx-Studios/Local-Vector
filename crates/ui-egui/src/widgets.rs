@@ -89,6 +89,18 @@ impl<T> std::fmt::Debug for HashOnly<T> {
     }
 }
 
+/// The field being typed in gives up the keyboard. Drawn after this in the same pass, it takes its text, as
+/// after a click elsewhere.
+pub(crate) fn take_the_keyboard_from_a_field(ctx: &egui::Context) {
+    if ctx.text_edit_focused() {
+        ctx.memory_mut(|m| {
+            if let Some(field) = m.focused() {
+                m.surrender_focus(field);
+            }
+        });
+    }
+}
+
 /// Where a button of the mouse went down in this pass, if that was outside `shown`. What closes on a click
 /// elsewhere closes on this: a drag that starts elsewhere is no click, and it would stay open, keeping the
 /// keys from the art, through the whole drag and after it.

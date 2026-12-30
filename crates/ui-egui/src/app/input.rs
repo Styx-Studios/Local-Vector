@@ -13,6 +13,7 @@ impl LocalvectorApp {
         }
         self.write_formats_before_text_input(ctx);
         self.begin_closing_pass(ctx);
+        shortcuts::from_field::begin_pass(ctx);
         native_menu::run(self, ctx);
         // Before anything reads the keyboard.
         let after_dialog = std::mem::take(&mut self.picks.just_closed);

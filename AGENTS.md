@@ -254,6 +254,8 @@ control channel (`refuse_start`) opens no log, which would rotate away an open w
   row in `MENUS`, or a reason for none; a test reads them all.
 - `answer_keys.rs` decides which press answers a question: never a repeat, nor the press that opened it. Ask it
   (`take_press`) instead of `key_pressed` for Enter, Space and Escape in a dialog.
+- A field keeps its keys, except the shortcuts that close and Ctrl+Tab: it takes its text first
+  (`shortcuts/from_field.rs`).
 - A shortcut held down runs once; undo, redo, zoom, the arrows and the few others that `shortcuts.rs` names go on repeating.
 - Help ▸ Search Commands lists the menus first and leaves out commands that need a parameter or only answer a program
   (`palette::for_programs`).

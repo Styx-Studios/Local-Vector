@@ -227,13 +227,7 @@ pub fn popover<R>(resp: &Response, toggle: bool, content: impl FnOnce(&mut Ui) -
     };
     if last {
         // Drawn once more: the field being typed in gives up the keyboard first, and takes its text.
-        if ctx.text_edit_focused() {
-            ctx.memory_mut(|m| {
-                if let Some(field) = m.focused() {
-                    m.surrender_focus(field);
-                }
-            });
-        }
+        super::take_the_keyboard_from_a_field(ctx);
         ctx.request_repaint();
     }
     let inner =

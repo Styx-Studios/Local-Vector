@@ -11,6 +11,7 @@ use serde_json::json;
 
 use crate::LocalvectorApp;
 
+pub(crate) mod from_field;
 mod paste;
 mod presentation;
 mod typing;
@@ -324,6 +325,7 @@ pub fn handle(app: &mut LocalvectorApp, ctx: &egui::Context) {
     }
     if typing {
         crate::ime::controls_without_editor(app, ctx);
+        from_field::handle(app, ctx);
         return;
     }
     ctx.input_mut(unclip_chords);
@@ -392,8 +394,17 @@ fn remember_escape_pair(ctx: &egui::Context, key: Key, escape_pair: Option<bool>
 /// shortcuts (Cmd+F6), once per press. The Control key on macOS too, where Cmd+Tab is the system's. A command
 /// the person gave one of those keys keeps it. → whether one of them switched.
 fn tab_switches_documents(app: &mut LocalvectorApp, ctx: &egui::Context) -> bool {
+    let Some(id) = tab_press(ctx) else { return false };
+    if crate::menus::enabled(app, id) {
+        crate::menus::invoke(app, id, json!({}));
+    }
+    true
+}
+
+/// Takes those presses of Tab out of the input → the command they run.
+fn tab_press(ctx: &egui::Context) -> Option<&'static str> {
     if ctx.input(|i| runs_a_command(i, Key::Tab, false)) {
-        return false;
+        return None;
     }
     let mut forward = None;
     ctx.input_mut(|i| {
@@ -407,12 +418,7 @@ fn tab_switches_documents(app: &mut LocalvectorApp, ctx: &egui::Context) -> bool
             _ => true,
         });
     });
-    let Some(forward) = forward else { return false };
-    let id = if forward { "window.nextDocument" } else { "window.previousDocument" };
-    if crate::menus::enabled(app, id) {
-        crate::menus::invoke(app, id, json!({}));
-    }
-    true
+    forward.map(|forward| if forward { "window.nextDocument" } else { "window.previousDocument" })
 }
 
 /// The commands a held shortcut goes on running, each a small step that the next one takes further. The
