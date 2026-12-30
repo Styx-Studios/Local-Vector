@@ -918,6 +918,11 @@ fn the_close_of_a_minimized_window_asks_at_once() {
     assert!(!window.close(), "the rectangle isn't saved");
     assert_eq!(dialog(&window), Some(crate::unsaved::KIND));
     assert!(!window.minimized, "the question is where it can be answered");
+    // Minimized over the question and closed again: it comes back with it once more.
+    window.minimized = true;
+    window.frame(vec![]);
+    assert!(!window.close());
+    assert_eq!((dialog(&window), window.minimized), (Some(crate::unsaved::KIND), false));
 
     // Nothing to ask: it goes without coming back.
     let mut window = Window::new();

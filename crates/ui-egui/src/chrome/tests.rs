@@ -105,7 +105,7 @@ fn the_status_bar_speaks_to_a_person() {
     let closed = status_readout_frame(&mut app, &ctx, 2200.0);
     crate::i18n::set_current(crate::i18n::Lang::EN);
     status_text(&cancelled, "Cancelado");
-    let line = status_text(&closed, "“Fechar”");
+    let line = status_text(&closed, "“Fechar Arquivo”");
     assert!(line.text.ends_with("nenhum documento ativo"), "{line:?}");
 }
 

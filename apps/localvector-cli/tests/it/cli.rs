@@ -390,7 +390,7 @@ fn help_as_an_option_value_goes_to_the_option() {
     assert!(!out.status.success() && err.contains("localvector-cli: step 0 (-h):") && out.stdout.is_empty(), "{err}");
     let out = crate::program().args(["convert", "in.svg", "--range", "-h"]).output().unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
-    assert!(!out.status.success() && err.contains("convert needs IN and OUT") && out.stdout.is_empty(), "{err}");
+    assert!(out.status.code() == Some(2) && err.contains("--range needs artboards") && out.stdout.is_empty(), "{err}");
 }
 
 #[test]

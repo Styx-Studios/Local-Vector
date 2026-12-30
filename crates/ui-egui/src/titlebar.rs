@@ -450,7 +450,8 @@ mod tests {
         assert!(captions_covered(&w.ctx, bar));
         let at = captions_rect(bar);
         let mut out = w.ctx.run_ui(RawInput { screen_rect: Some(w.ctx.content_rect()), ..Default::default() }, |ui| {
-            egui::Area::new(Id::unique("moved")).order(Order::Foreground).fixed_pos(at.min).show(ui.ctx(), |ui| ui.allocate_space(at.size()));
+            let moved = egui::Area::new(Id::unique("moved")).order(Order::Foreground).fixed_pos(at.min).constrain(false);
+            moved.show(ui.ctx(), |ui| ui.allocate_space(at.size()));
             let _ = crate::dialogs::modal::show(ui.ctx(), "t", Id::unique("t"), 0.0, 8, |_| ());
             assert!(!captions_covered(ui.ctx(), bar));
         });

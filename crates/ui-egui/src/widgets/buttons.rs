@@ -54,11 +54,10 @@ pub fn flat_button_fit(ui: &mut Ui, text: &str, min_width: f32) -> Response {
 /// One or two [`flat_button`]s across the width there is: side by side, each half of it, or one under the other
 /// when a label doesn't fit its half, as the longer words of some languages don't. → each one's response.
 pub fn flat_button_pair(ui: &mut Ui, labels: &[&str]) -> Vec<Response> {
-    const GAP: f32 = 6.0;
     /// Kept free at each side of a label.
     const PAD: f32 = 2.0;
     let whole = ui.available_width();
-    let half = (whole - GAP) / 2.0;
+    let half = (whole - ui.spacing().item_spacing.x) / 2.0;
     let fits = |ui: &Ui, label: &str| {
         let color = Tokens::get(ui.ctx()).text_strong;
         ui.painter().layout_no_wrap(tl!(label).to_string(), egui::FontId::proportional(12.5), color).size().x + 2.0 * PAD <= half

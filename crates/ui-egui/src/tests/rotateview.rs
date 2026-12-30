@@ -366,6 +366,7 @@ fn escape_after_closing_a_popup_or_during_a_ruler_origin_drag_keeps_the_rotation
     assert!(egui::Popup::is_any_open(&w.ctx), "a right click opens the context menu");
     w.escape(0.2);
     assert_eq!(w.rotation(), 30.0, "the Escape that closes the context menu");
+    w.after(0.0, vec![]);
     w.escape(0.2);
     assert_eq!(w.rotation(), 0.0, "the next Escape with the Rotate View tool");
 

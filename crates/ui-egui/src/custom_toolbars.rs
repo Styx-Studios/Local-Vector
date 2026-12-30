@@ -622,7 +622,8 @@ mod tests {
         crate::theme::install_fonts(&ctx);
         let frame = |app: &mut LocalvectorApp, events: Vec<egui::Event>| {
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1200.0, 800.0));
-            let mut out = ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), ..Default::default() }, |ui| show_dialog(app, ui.ctx()));
+            let mut out =
+                ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), ..Default::default() }, |ui| crate::dialogs::show(app, ui.ctx()));
             out.textures_delta.clear();
             out.shapes
                 .iter()

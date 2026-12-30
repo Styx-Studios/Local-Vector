@@ -169,6 +169,14 @@ fn recolor_is_a_quick_action_for_multicolour_selections() {
     assert!(text(&mut app).contains("Recolor"), "white and red");
 }
 
+/// `key` goes down and up, a frame each: a second press without the release would be a held key.
+fn press_and_let_go(app: &mut LocalvectorApp, ctx: &egui::Context, key: egui::Key, modifiers: Modifiers) {
+    let event = |pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers };
+    for events in [vec![Event::ModifiersChanged(modifiers), event(true)], vec![event(false)]] {
+        ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| shortcuts::handle(app, ui.ctx())).textures_delta.clear();
+    }
+}
+
 #[test]
 fn the_shortcut_table_maps_f6_to_color() {
     assert_eq!(shortcut_editor::panel_shortcut("color"), Some("F6"));
@@ -179,12 +187,7 @@ fn the_shortcut_table_maps_f6_to_color() {
     // The keys toggle their panels; Shift+F6 isn't taken by F6.
     let mut app = app();
     let ctx = context();
-    let key =
-        |key, modifiers| vec![Event::ModifiersChanged(modifiers), Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }];
-    let press = |app: &mut LocalvectorApp, k, m| {
-        let mut out = ctx.run_ui(egui::RawInput { events: key(k, m), ..Default::default() }, |ui| shortcuts::handle(app, ui.ctx()));
-        out.textures_delta.clear();
-    };
+    let press = |app: &mut LocalvectorApp, key, modifiers| press_and_let_go(app, &ctx, key, modifiers);
     press(&mut app, egui::Key::F6, Modifiers::NONE);
     assert_eq!(app.ui.open_panel.as_deref(), Some("color"));
     press(&mut app, egui::Key::F6, Modifiers::SHIFT);
@@ -203,10 +206,7 @@ fn the_shortcut_table_maps_f6_to_color() {
 fn the_window_menu_panel_keys() {
     let mut app = app();
     let ctx = context();
-    let press = |app: &mut LocalvectorApp, key, modifiers| {
-        let events = vec![Event::ModifiersChanged(modifiers), Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }];
-        ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| shortcuts::handle(app, ui.ctx())).textures_delta.clear();
-    };
+    let press = |app: &mut LocalvectorApp, key, modifiers| press_and_let_go(app, &ctx, key, modifiers);
     let (cmd, shift, alt) = (Modifiers::COMMAND, Modifiers::SHIFT, Modifiers::ALT);
     for (key, m, panel) in [
         (egui::Key::F5, Modifiers::NONE, "brushes"),

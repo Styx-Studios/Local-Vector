@@ -15,11 +15,12 @@ fn app() -> LocalvectorApp {
     LocalvectorApp::new(Session::new(), Default::default())
 }
 
-/// One headless frame of the dialog layer, with `events`.
+/// One headless frame of the dialog layer, with `events`, on the screen since the frame before.
 fn frame(app: &mut LocalvectorApp, events: Vec<egui::Event>) {
     let ctx = egui::Context::default();
     theme::install_fonts(&ctx);
     theme::apply(&ctx, Default::default());
+    ctx.run_ui(Default::default(), |ui| show(app, ui.ctx())).textures_delta.clear();
     let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| show(app, ui.ctx()));
     out.textures_delta.clear();
 }

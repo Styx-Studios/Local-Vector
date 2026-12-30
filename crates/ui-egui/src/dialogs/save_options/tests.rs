@@ -200,7 +200,11 @@ fn the_enter_that_closed_the_save_panel_does_not_confirm_the_options() {
     std::fs::write(&orig, localvector_testkit::ai::ai(&localvector_testkit::ai::sample_data(), localvector_testkit::ai::page_pdf())).unwrap();
     app.run("document.open", json!({"path": orig.to_string_lossy()})).unwrap();
     assert_eq!(app.run("file.saveAs", json!({})).unwrap()["pending"], KIND);
-    frame(&mut app, true);
+    // The Enter that chose the name in the panel comes in the pass that first shows the options.
+    // What it does if it stays down is in `answer_keys_tests.rs`.
+    let enter = egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+    let input = egui::RawInput { events: vec![enter], ..Default::default() };
+    egui::Context::default().run_ui(input, |ui| super::super::show(&mut app, ui.ctx())).textures_delta.clear();
     assert!(app.ui.dialog.is_some(), "the panel's Enter doesn't confirm it");
     assert!(written.borrow().is_empty());
     // Let go, then pressed again: OK.

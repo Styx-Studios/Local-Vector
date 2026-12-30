@@ -56,6 +56,14 @@ impl App {
         self.frame_with(events, None)
     }
 
+    /// Cmd+A goes down and up.
+    fn cmd_a(&mut self) {
+        let down = vec![press(Key::A, Modifiers::COMMAND)];
+        let up = crate::test_window::let_go(&down);
+        self.frame(down);
+        self.frame(up);
+    }
+
     fn menu(&mut self, id: &str) -> egui::FullOutput {
         self.frame_with(vec![], Some(id))
     }
@@ -196,7 +204,7 @@ fn cmd_a_after_a_click_in_the_artboards_panel_selects_every_artboard() {
     click_at(&mut a, at);
     assert_eq!(picked(&a), (vec![1], 1));
     let art = a.selected();
-    a.frame(vec![press(Key::A, Modifiers::COMMAND)]);
+    a.cmd_a();
     assert_eq!(picked(&a), (vec![0, 1, 2], 1), "Cmd+A selects every artboard, and Artboard 2 stays active");
     assert_eq!(a.selected(), art, "and not the art");
     // So does Select All in the macOS menu bar.
@@ -208,7 +216,7 @@ fn cmd_a_after_a_click_in_the_artboards_panel_selects_every_artboard() {
     // A press on the canvas gives the keys back to the art.
     let canvas = a.app.canvas_rect.unwrap();
     click_at(&mut a, canvas.left_top() + vec2(20.0, 20.0));
-    a.frame(vec![press(Key::A, Modifiers::COMMAND)]);
+    a.cmd_a();
     assert_eq!(a.selected(), 2, "after a press on the canvas, Cmd+A selects every object");
     // So does closing the panel after the click on a row.
     a.app.run("select.none", json!({})).unwrap();
@@ -216,7 +224,7 @@ fn cmd_a_after_a_click_in_the_artboards_panel_selects_every_artboard() {
     click_at(&mut a, at);
     a.app.run("window.panel", json!({"panel": "artboards", "toggle": true})).unwrap();
     a.frame(vec![]);
-    a.frame(vec![press(Key::A, Modifiers::COMMAND)]);
+    a.cmd_a();
     assert_eq!(a.selected(), 2, "with the panel closed, Cmd+A selects every object");
     // With the Selection tool, Cmd+A after a click on a row selects every object.
     a.app.run("select.none", json!({})).unwrap();
@@ -224,7 +232,7 @@ fn cmd_a_after_a_click_in_the_artboards_panel_selects_every_artboard() {
     a.app.select_tool("selection");
     let at = row(&mut a);
     click_at(&mut a, at);
-    a.frame(vec![press(Key::A, Modifiers::COMMAND)]);
+    a.cmd_a();
     assert_eq!(a.selected(), 2, "with the Selection tool, Cmd+A selects every object");
 }
 

@@ -1027,7 +1027,7 @@ fn only_picks_shows_the_hosts_dialogs() {
                 if name != "tests" {
                     stack.push(path);
                 }
-            } else if name.ends_with(".rs") && !name.starts_with("tests") && name != "picks.rs" {
+            } else if name.ends_with(".rs") && !name.starts_with("tests") && !name.ends_with("_tests.rs") && name != "picks.rs" {
                 let key = path.strip_prefix(&dir).unwrap().to_string_lossy().replace('\\', "/");
                 scanned.insert(key, without_tests(&code_only(&std::fs::read_to_string(&path).unwrap())));
             }

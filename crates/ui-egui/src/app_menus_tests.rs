@@ -149,6 +149,7 @@ const NOT_MENUS: &[(&str, usize, &str)] = &[
     ("edit_toolbar.rs", 1, "the tool being dragged"),
     ("free_transform.rs", 1, "a toolbar"),
     ("panels/graphic_styles.rs", 1, "the style under the pointer, bigger"),
+    ("panels/library_panel.rs", 1, "how tests draw the panel"),
     ("panels/swatches/dnd.rs", 1, "the swatch being dragged"),
     ("titlebar.rs", 1, "the window's buttons over the backdrop of a dialog"),
     ("toolbar.rs", 2, "the floating toolbar and the groups torn off it"),

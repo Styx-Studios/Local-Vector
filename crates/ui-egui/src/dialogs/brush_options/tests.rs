@@ -313,8 +313,9 @@ fn click_text(ctx: &egui::Context, app: &mut LocalvectorApp, label: &str) {
 /// Presses Escape.
 fn escape(ctx: &egui::Context, app: &mut LocalvectorApp) {
     let key = egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+    let up = crate::test_window::let_go(std::slice::from_ref(&key));
     frame(ctx, app, vec![key], "");
-    frame(ctx, app, vec![], "");
+    frame(ctx, app, up, "");
 }
 
 /// Scatter, Art and Pattern Brush Options have a Tips button beside Method. A click on it opens

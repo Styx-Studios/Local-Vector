@@ -656,7 +656,10 @@ fn delete_and_backspace_remove_the_highlighted_rows_after_a_click_in_the_panel()
     click(&ctx, &mut app, glow, boxed_panel);
     key_frame(&ctx, &mut app, egui::Key::Delete);
     assert_eq!(object_effects(&app), ["stylize.dropShadow", "distort.twist"]);
-    // Backspace too (rows moved up: Drop Shadow is where Outer Glow was).
+    // Backspace too (rows moved up: Drop Shadow is where Outer Glow was). Later, so that it is no double-click.
+    for _ in 0..30 {
+        frame_events(&ctx, &mut app, vec![], boxed_panel);
+    }
     click(&ctx, &mut app, glow, boxed_panel);
     key_frame(&ctx, &mut app, egui::Key::Backspace);
     assert_eq!(object_effects(&app), ["distort.twist"]);

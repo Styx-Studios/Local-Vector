@@ -430,6 +430,8 @@ fn a_popup_takes_escape_before_full_screen_exits() {
     frame(&mut app, &ctx, escape());
     assert_eq!(app.ui.screen_mode, 2);
     assert!(!egui::Popup::is_any_open(&ctx));
+    // Drawn once without the menu, as it is before a finger comes down again.
+    frame(&mut app, &ctx, vec![]);
     frame(&mut app, &ctx, escape());
     assert_eq!(app.ui.screen_mode, 0);
 }
