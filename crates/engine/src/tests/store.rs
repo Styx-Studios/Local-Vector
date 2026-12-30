@@ -36,7 +36,8 @@ fn saved_presets_come_back_in_the_next_session_and_renames_and_deletes_follow() 
     assert_eq!(press.description, "for the printer");
     assert_eq!(press.settings, b.pdf_presets().into_iter().find(|p| p.name == "Press Quality").unwrap().settings);
     // The file of a name that is gone is gone.
-    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+    let files = file_names(&dir);
+    assert_eq!(files.len(), 2, "{files:?}");
     assert!(!dir.join(format!("{}.vcpdfpresets", file_stem("Old"))).exists());
 }
 
