@@ -1267,6 +1267,9 @@ impl craft_ui::docking::DockContent<String> for PanelContent<'_> {
             crate::canvas::release_art_in_window(self.app, ui.ctx());
         }
         let field_had_keyboard = floating && ui.memory(|m| m.focused().is_some());
+        if floating {
+            self.app.close_takes_the_text_of_a_window(ui.ctx());
+        }
         let t = crate::theme::Tokens::get(ui.ctx());
         let back = ui.max_rect();
         if back.is_positive() {
@@ -1289,6 +1292,7 @@ impl craft_ui::docking::DockContent<String> for PanelContent<'_> {
         if floating {
             // The keys this window leaves over run in the main one, which must know of a list open here.
             crate::app_menus::window_drawn(ui.ctx());
+            crate::closing::note_typing_in_a_window(ui.ctx());
         }
     }
 

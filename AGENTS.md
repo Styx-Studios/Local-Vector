@@ -243,7 +243,7 @@ control channel (`refuse_start`) opens no log, which would rotate away an open w
   and plug-ins under way, documents without a recovery folder or with one that doesn't answer, and a copy too large to be written before Windows ends
   the process (the copy before it stays).
 - **Closing a document or the window** by hand (`person_closes`) runs at the end of a pass: the field being typed in takes
-  its text first, open menus go away, and an untouched dialog is cancelled. A drag on the canvas or a dialog with something
+  its text first, one in a floating panel's own window too, open menus go away, and an untouched dialog is cancelled. A drag on the canvas or a dialog with something
   changed in it holds the close back, and a sentence over everything says why (`closing/notice.rs`: the status bar is behind
   the backdrop). A minimized window comes back with its question. Work in the background (a save, an export, a print) ends
   first, with the window alive and the same place saying so; if it fails, nothing closes. Then it asks about each changed

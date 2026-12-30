@@ -212,7 +212,7 @@ impl LocalvectorApp {
 
     /// Whether closing the app has to wait for the end of the pass: something is begun, or not saved.
     pub(crate) fn close_has_to_ask(&self, ctx: &egui::Context) -> bool {
-        let begun = ctx.text_edit_focused() || self.ui.dialog.is_some() || self.drag_under_way(ctx);
+        let begun = typing_anywhere(ctx) || self.ui.dialog.is_some() || self.drag_under_way(ctx);
         begun || !self.background.jobs.is_empty() || unsaved::any_dirty(self)
     }
 
@@ -222,6 +222,14 @@ impl LocalvectorApp {
         let Some(asked) = self.closing.asked.as_mut().filter(|asked| !asked.waits) else { return };
         asked.let_go = true;
         crate::widgets::take_the_keyboard_from_a_field(ctx);
+    }
+
+    /// Before a panel is drawn in a window of its own (`ctx` is that window's): the same for a field there.
+    /// Each window has its own focus, and the one that closes says nothing of the others.
+    pub(crate) fn close_takes_the_text_of_a_window(&self, ctx: &egui::Context) {
+        if self.closing.asked.as_ref().is_some_and(|asked| asked.let_go && !asked.waits) {
+            crate::widgets::take_the_keyboard_from_a_field(ctx);
+        }
     }
 
     /// After a pass drew everything: the close on its way.
@@ -245,7 +253,7 @@ impl LocalvectorApp {
         if self.close_waits_for_work(ctx) {
             return;
         }
-        let typing = ctx.text_edit_focused();
+        let typing = typing_anywhere(ctx);
         let Some(asked) = self.closing.asked.take_if(|asked| asked.let_go || !typing) else {
             if self.closing.asked.is_some() {
                 ctx.request_repaint();
@@ -445,6 +453,25 @@ impl LocalvectorApp {
             }
         }
     }
+}
+
+fn typing_in_a_window_id() -> egui::Id {
+    egui::Id::unique("closing-typing-in-a-window")
+}
+
+/// After a panel was drawn in a window of its own (`ctx` is that window's): notes whether a field there is
+/// being typed in, in passes of the main window.
+pub(crate) fn note_typing_in_a_window(ctx: &egui::Context) {
+    if ctx.text_edit_focused() {
+        let pass = ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT);
+        ctx.data_mut(|d| d.insert_temp(typing_in_a_window_id(), pass));
+    }
+}
+
+/// Whether a field is being typed in, in the main window or in one a panel floats in.
+fn typing_anywhere(ctx: &egui::Context) -> bool {
+    let pass = ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT);
+    ctx.text_edit_focused() || ctx.data(|d| d.get_temp::<u64>(typing_in_a_window_id())).is_some_and(|at| at + 1 >= pass)
 }
 
 /// The close of a minimized window has something to say: back on the screen, where it can be answered.

@@ -183,6 +183,17 @@ impl Harness {
         self.frames(2);
     }
 
+    /// Where the first text field of the window `viewport` is (Opacity, in the Transparency panel), by the state
+    /// its text box keeps.
+    fn first_field(&self, viewport: ViewportId) -> Pos2 {
+        self.ctx
+            .viewport_for(viewport, |vp| vp.prev_pass.widgets.layers().flat_map(|(_, w)| w.iter()).map(|w| (w.id, w.rect)).collect::<Vec<_>>())
+            .into_iter()
+            .find(|(id, _)| egui::TextEdit::load_state(&self.ctx, *id).is_some())
+            .map(|(_, rect)| rect.center())
+            .expect("the panel has a text field")
+    }
+
     fn objects(&self) -> usize {
         self.app.session.active().map_or(0, |d| d.doc.selectable_art().len())
     }
@@ -264,14 +275,7 @@ fn enter_and_escape_in_a_native_windows_field_stay_in_the_field() {
     h.app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 50, "height": 40})).unwrap();
     h.app.run("select.all", json!({})).unwrap();
     let viewport = h.float("transparency");
-    // The window's first text field (Opacity), by the state its text box keeps.
-    let ctx = h.ctx.clone();
-    let field = ctx
-        .viewport_for(viewport, |vp| vp.prev_pass.widgets.layers().flat_map(|(_, w)| w.iter()).map(|w| (w.id, w.rect)).collect::<Vec<_>>())
-        .into_iter()
-        .find(|(id, _)| egui::TextEdit::load_state(&ctx, *id).is_some())
-        .map(|(_, rect)| rect.center())
-        .expect("the panel has a text field");
+    let field = h.first_field(viewport);
     for key in [Key::Enter, Key::Escape] {
         if let Some(window) = h.host.borrow_mut().windows.get_mut(&viewport) {
             window.events.extend([button(field, true), button(field, false)]);
@@ -284,6 +288,50 @@ fn enter_and_escape_in_a_native_windows_field_stay_in_the_field() {
     // Keys typed with no field editing still reach the main window.
     h.key_in(viewport, Key::Enter);
     assert!(h.app.ui.dialog.is_some(), "Enter outside a field opens the Move dialog");
+}
+
+/// The main window closes with a number still in a field of a floating panel's window, whose focus is its
+/// own: the field takes it, and then there is something to ask about.
+#[test]
+fn a_close_takes_what_is_being_typed_in_a_native_window() {
+    use crate::closing::Close;
+    // By the window's close button, seen before the pass draws, and by a button of the app, seen after.
+    for before_the_pass in [true, false] {
+        let mut h = Harness::new();
+        let made = h.app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 50, "height": 40})).unwrap();
+        let id = localvector_doc::NodeId(made["id"].as_u64().unwrap());
+        h.app.run("select.all", json!({})).unwrap();
+        let viewport = h.float("transparency");
+        let field = h.first_field(viewport);
+        let type_in = |h: &mut Harness, events: Vec<Event>| {
+            if let Some(window) = h.host.borrow_mut().windows.get_mut(&viewport) {
+                window.events.extend(events);
+            }
+            h.frames(1);
+        };
+        type_in(&mut h, vec![Event::PointerMoved(field), button(field, true)]);
+        type_in(&mut h, vec![button(field, false)]);
+        let select = Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND };
+        type_in(&mut h, vec![select]);
+        type_in(&mut h, vec![Event::Text("40".into())]);
+        h.app.session.doc_mut().unwrap().mark_saved();
+        let opacity = |h: &Harness| h.app.session.doc().unwrap().doc.node(id).unwrap().opacity;
+        assert_eq!(opacity(&h), 1.0, "not taken yet");
+        assert!(h.app.close_has_to_ask(&h.ctx), "the window would go with it");
+        if before_the_pass {
+            h.app.person_closes(Close::App);
+            h.frames(2);
+        } else {
+            // As the X of the title bar does, after the panels are drawn: the pass ends with nothing taken.
+            h.frames(1);
+            h.app.person_closes(Close::App);
+            h.app.end_closing_pass(&h.ctx);
+            assert_eq!((h.app.ui.dialog.is_some(), h.app.ui.status == "quit"), (false, false), "it closed at once");
+            h.frames(2);
+        }
+        assert!((opacity(&h) - 0.4).abs() < 1e-6, "{}", opacity(&h));
+        assert_eq!(h.app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(crate::unsaved::KIND));
+    }
 }
 
 #[test]
