@@ -361,6 +361,23 @@ fn the_sentence_of_the_card_is_translated() {
     assert!(held_by.starts_with("Salve ou feche"), "{held_by}");
 }
 
+/// Spanish speaks to the person as «tú», as the questions around these sentences do.
+#[test]
+fn the_sentences_of_a_close_say_tu_in_spanish() {
+    let says = [
+        (UNFINISHED, "cierra."),
+        ("Wait for the work in progress to finish first; the update restarts the app.", "Espera "),
+        ("Save or close your documents first; the update restarts the app.", "Guarda o cierra "),
+        ("Finish what you are editing first; the update restarts the app.", "Termina "),
+        ("Answer the open dialog first; the update restarts the app.", "Responde "),
+    ];
+    let spanish = crate::i18n::Lang::from_code("es").unwrap();
+    for (sentence, tu) in says {
+        let shown = crate::i18n::tr(spanish, sentence);
+        assert!(shown.contains(tu), "{shown}");
+    }
+}
+
 /// An app with a saved document.
 fn saved_app(services: Services) -> LocalvectorApp {
     let mut app = LocalvectorApp::new(Session::new(), services);
