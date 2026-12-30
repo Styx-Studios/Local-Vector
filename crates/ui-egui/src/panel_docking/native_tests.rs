@@ -31,6 +31,10 @@ struct Host {
     windows: HashMap<ViewportId, Window>,
     /// The window with the keyboard.
     focus: ViewportId,
+    /// The window the system asks to close in its next frame (Alt+F4 in it).
+    closing: Option<ViewportId>,
+    /// The main window is in the taskbar: no place, and next to no size, as on Windows.
+    minimized: bool,
     time: f64,
     /// Every command sent to a window, in order.
     commands: Vec<(ViewportId, ViewportCommand)>,
@@ -45,9 +49,12 @@ impl Host {
             native_pixels_per_point: Some(1.0),
             ..Default::default()
         };
-        std::iter::once((ViewportId::ROOT, info(ViewportId::ROOT, SCREEN.translate(ORIGIN.to_vec2()))))
-            .chain(self.windows.iter().map(|(id, w)| (*id, info(*id, w.rect))))
-            .collect()
+        let mut main = info(ViewportId::ROOT, SCREEN.translate(ORIGIN.to_vec2()));
+        main.minimized = Some(self.minimized);
+        if self.minimized {
+            (main.inner_rect, main.outer_rect) = (None, None);
+        }
+        std::iter::once((ViewportId::ROOT, main)).chain(self.windows.iter().map(|(id, w)| (*id, info(*id, w.rect)))).collect()
     }
 
     fn apply(&mut self, full: &egui::FullOutput) {
@@ -72,7 +79,10 @@ impl Host {
             let builder = &viewport.builder;
             let rect = Rect::from_min_size(builder.position.unwrap_or_default(), builder.inner_size.unwrap_or(vec2(300.0, 200.0)));
             host.windows.entry(id).or_insert_with(|| Window { rect, events: Vec::new(), dropped: Vec::new(), frames: 0, texts: Vec::new() });
-            let viewports = host.infos();
+            let mut viewports = host.infos();
+            if host.closing.take_if(|closing| *closing == id).is_some() {
+                viewports.entry(id).or_default().events.push(egui::ViewportEvent::Close);
+            }
             let (time, focused) = (host.time, host.focus == id);
             let Some(window) = host.windows.get_mut(&id) else { return };
             window.frames += 1;
@@ -114,7 +124,14 @@ struct Harness {
 
 impl Harness {
     fn new() -> Self {
-        let host = Rc::new(RefCell::new(Host { windows: HashMap::new(), focus: ViewportId::ROOT, time: 0.0, commands: Vec::new() }));
+        let host = Rc::new(RefCell::new(Host {
+            windows: HashMap::new(),
+            focus: ViewportId::ROOT,
+            closing: None,
+            minimized: false,
+            time: 0.0,
+            commands: Vec::new(),
+        }));
         let shared = host.clone();
         egui::Context::set_immediate_viewport_renderer(move |ctx, viewport| Host::render(&shared, ctx, viewport));
         let ctx = egui::Context::default();
@@ -127,12 +144,13 @@ impl Harness {
     }
 
     fn frame(&mut self, events: Vec<Event>) {
-        let (viewports, focused, time) = {
+        let (viewports, focused, time, screen) = {
             let mut host = self.host.borrow_mut();
             host.time += 0.05;
-            (host.infos(), host.focus == ViewportId::ROOT, host.time)
+            let screen = if host.minimized { Rect::from_min_size(Pos2::ZERO, vec2(160.0, 28.0)) } else { SCREEN };
+            (host.infos(), host.focus == ViewportId::ROOT, host.time, screen)
         };
-        let mut input = egui::RawInput { time: Some(time), events, screen_rect: Some(SCREEN), viewports, focused, ..Default::default() };
+        let mut input = egui::RawInput { time: Some(time), events, screen_rect: Some(screen), viewports, focused, ..Default::default() };
         self.app.raw_input_hook(&self.ctx, &mut input);
         let app = &mut self.app;
         let mut full = self.ctx.run_ui(input, |ui| {
@@ -362,6 +380,35 @@ fn a_close_takes_what_is_being_typed_in_a_native_window() {
         assert!((opacity(&h) - 0.4).abs() < 1e-6, "{}", opacity(&h));
         assert_eq!(h.app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(crate::unsaved::KIND));
     }
+}
+
+/// Alt+F4 in a floating panel's window: the panel closes, and the number being typed in it is taken, as when its
+/// × is clicked.
+#[test]
+fn the_close_of_a_native_window_takes_what_is_being_typed_in_it() {
+    let (mut h, viewport, id) = typing_in_a_window();
+    h.host.borrow_mut().closing = Some(viewport);
+    h.frames(2);
+    assert!(floating_window(&layout_of(&h.app.ui), "transparency").is_none(), "the panel closed");
+    let opacity = h.app.session.doc().unwrap().doc.node(id).unwrap().opacity;
+    assert!((opacity - 0.4).abs() < 1e-6, "{opacity}");
+}
+
+/// A pass of the main window while it is in the taskbar still draws the panels' own windows, which would close
+/// without it, and changes nothing of where they are.
+#[test]
+fn a_pass_of_a_minimized_window_keeps_the_native_windows() {
+    let mut h = Harness::new();
+    let viewport = h.float("transparency");
+    let place = |h: &Harness| json!(layout_of(&h.app.ui));
+    let drawn = |h: &Harness| h.host.borrow().windows[&viewport].frames;
+    let (before, status, frames) = (place(&h), h.app.ui.status.clone(), drawn(&h));
+    h.host.borrow_mut().minimized = true;
+    h.frames(3);
+    assert_eq!((drawn(&h), &h.app.ui.status), (frames + 3, &status));
+    h.host.borrow_mut().minimized = false;
+    h.frames(2);
+    assert_eq!((place(&h), h.viewport("transparency"), &h.app.ui.status), (before, viewport, &status));
 }
 
 #[test]

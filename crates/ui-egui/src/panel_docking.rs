@@ -1272,6 +1272,11 @@ impl craft_ui::docking::DockContent<String> for PanelContent<'_> {
                 crate::shortcuts::from_field::handle(self.app, ui.ctx());
             }
             self.app.close_takes_the_text_of_a_window(ui.ctx());
+            // Alt+F4, or the system's own close: this pass draws the window for the last time, and the field being
+            // typed in takes its text, as when the × is clicked.
+            if ui.input(|i| i.viewport().close_requested()) {
+                crate::widgets::take_the_keyboard_from_a_field(ui.ctx());
+            }
             crate::shortcuts::from_field::begin_window(ui.ctx());
         }
         let t = crate::theme::Tokens::get(ui.ctx());
