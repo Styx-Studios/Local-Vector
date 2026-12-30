@@ -45,7 +45,9 @@
 //! ends without crashing ([`Startup::track`]). The next start that finds a start still recorded
 //! there leaves that adapter out, as a restart does, and keeps leaving it out; when the crash came
 //! while the adapters were being listed, before one was picked, it lists OpenGL's adapters alone
-//! (except on macOS, where wgpu has none). A start that `WGPU_BACKEND` or `WGPU_ADAPTER_NAME`
+//! (except on macOS, where wgpu has none). On Windows a copy of the app loads OpenGL's driver first
+//! ([`lists_opengl`]); when that one fails too, the person is told, instead of a start that crashes
+//! again. A start that `WGPU_BACKEND` or `WGPU_ADAPTER_NAME`
 //! chooses leaves nothing out, and the crashes are forgotten when the app version or
 //! Preferences › Performance › Graphics Processor changes, when a start shows its first frame on
 //! the adapter that crashed, or when no adapter is left to show the window.
@@ -177,6 +179,27 @@ fn opengl_needed(left_out: &LeftOut, skipping: bool, named: bool, dx12_hardware:
     } else {
         OpenGl::TriedFirst
     }
+}
+
+/// Whether this start puts OpenGL in its instance. For [`OpenGl::Listed`] its driver is loaded in a copy of
+/// the app first, which `refusal` ([`craft_platform::graphics::OpenGlProbe::refusal`]) asks at most once: one
+/// that faults ends the copy, not the app. A start with a Direct3D 12 GPU and nothing left out never asks.
+///
+/// `Err` when nothing is left to draw with: Direct3D 12 ended an earlier start while it listed its adapters,
+/// and OpenGL is refused. Listing Direct3D 12 again would end this start the same way, with nothing said.
+pub fn lists_opengl(opengl: OpenGl, left_out: &LeftOut, refusal: impl FnOnce() -> Option<String>) -> Result<bool, String> {
+    if opengl != OpenGl::Listed {
+        // The suite's start asks by itself.
+        return Ok(opengl == OpenGl::TriedFirst);
+    }
+    let Some(why) = refusal() else { return Ok(true) };
+    log::warn!("OpenGL is left out: {why}");
+    if left_out.opengl_only {
+        return Err(format!(
+            "Direct3D 12 ended the last start of Local Vector while it listed the graphics processors, and OpenGL can't be used: {why}"
+        ));
+    }
+    Ok(false)
 }
 
 /// Whether Direct3D 12 lists a hardware adapter; WARP, its software one, doesn't count. A driver
@@ -754,6 +777,13 @@ impl Startup {
     /// [`selector`] found no adapter that can show the window.
     fn none_left(&self) {
         self.update(StartRecord::none_left, false);
+    }
+
+    /// This start ends without a window, with nothing left to draw it ([`lists_opengl`]): the crashes are
+    /// forgotten, as when no adapter is left, so that the next start tries everything again.
+    pub fn give_up(&self) {
+        self.none_left();
+        self.ended();
     }
 
     /// The window's first frame reached the screen, or the window started minimized.

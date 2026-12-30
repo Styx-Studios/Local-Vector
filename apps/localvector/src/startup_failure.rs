@@ -8,7 +8,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use craft_platform::graphics::FailureText;
+use craft_platform::graphics::{FailureText, stderr_is_lost};
 use localvector_ui_egui::i18n;
 
 /// The app's name, as the message has it.
@@ -26,22 +26,6 @@ enum Place {
 /// nowhere, in an app that no program drives.
 fn place(windows: bool, stderr_lost: bool, automated: bool) -> Place {
     if windows && stderr_lost && !automated { Place::Box } else { Place::Stderr }
-}
-
-/// Whether nobody can read standard error: no handle at all, or the null device. A terminal, a file and a
-/// pipe have somebody at the other end. (`craft_platform` tells the same way, and keeps it to itself.)
-#[cfg(windows)]
-fn stderr_lost() -> bool {
-    use std::io::IsTerminal as _;
-    if std::io::stderr().is_terminal() {
-        return false;
-    }
-    winapi_util::file::typ(winapi_util::HandleRef::stderr()).map_or(true, |kind| kind.is_unknown() || kind.is_char())
-}
-
-#[cfg(not(windows))]
-fn stderr_lost() -> bool {
-    false
 }
 
 /// The suite's message for a window that never opened, in the person's language.
@@ -96,7 +80,7 @@ impl Audience {
     /// Tell the person that the app did not open. The caller logs `why`, which puts it on standard error
     /// too, so there is nothing to add for whoever reads that.
     pub fn tell(&self, cause: Cause, why: &str) {
-        self.tell_through(place(cfg!(windows), stderr_lost(), self.automated), cause, why, show);
+        self.tell_through(place(cfg!(windows), stderr_is_lost(), self.automated), cause, why, show);
     }
 
     fn tell_through(&self, place: Place, cause: Cause, why: &str, show: impl FnOnce(String, String)) {
@@ -109,7 +93,7 @@ impl Audience {
     /// The app refuses to start: `why` on standard error, and `shown` in the box, for a person who can't read
     /// that. `shown` never holds an option's value, which may be a secret in the wrong place.
     pub fn refuse(&self, why: &str, shown: &str) {
-        self.refuse_through(&mut std::io::stderr(), place(cfg!(windows), stderr_lost(), self.automated), why, shown, show);
+        self.refuse_through(&mut std::io::stderr(), place(cfg!(windows), stderr_is_lost(), self.automated), why, shown, show);
     }
 
     fn refuse_through(&self, stderr: &mut impl Write, place: Place, why: &str, shown: &str, show: impl FnOnce(String, String)) {

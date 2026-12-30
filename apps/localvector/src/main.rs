@@ -417,6 +417,9 @@ fn main() -> std::process::ExitCode {
     // Whether the suite's start opens the window (`gpu::OpenGl::TriedFirst`).
     #[cfg(feature = "wgpu")]
     let mut tried_first = false;
+    // Why no graphics are left to open it with (`gpu::lists_opengl`).
+    #[cfg(feature = "wgpu")]
+    let mut nothing_left = None;
     #[cfg(feature = "wgpu")]
     let options = {
         let mut options = options;
@@ -434,7 +437,10 @@ fn main() -> std::process::ExitCode {
             let env_set = std::env::var_os("WGPU_BACKEND").is_some();
             let windows_opengl = if cfg!(windows) && !env_set { gpu::windows_opengl(&left_out) } else { gpu::OpenGl::Out };
             tried_first = windows_opengl == gpu::OpenGl::TriedFirst;
-            let listed = windows_opengl != gpu::OpenGl::Out;
+            let listed = gpu::lists_opengl(windows_opengl, &left_out, || opengl.refusal()).unwrap_or_else(|why| {
+                nothing_left = Some(why);
+                false
+            });
             create.instance_descriptor.backends = left_out.backends(gpu::backends(create.instance_descriptor.backends, env_set, listed));
             // DX12 shaders compile with FXC, part of Windows: wgpu's default loads whichever
             // dxcompiler.dll the search path finds, and one without its dxil.dll fails every shader,
@@ -455,6 +461,17 @@ fn main() -> std::process::ExitCode {
         }
         options
     };
+    #[cfg(feature = "wgpu")]
+    if let Some(why) = nothing_left {
+        startup.give_up();
+        log::error!("Local Vector stopped: {why}");
+        // As at the end of `main`: a launch made while the person reads the box starts its own app.
+        #[cfg(not(target_os = "macos"))]
+        drop(instance);
+        drop(control);
+        audience.tell(startup_failure::Cause::Graphics { chosen: false }, &why);
+        return std::process::ExitCode::FAILURE;
+    }
     #[cfg(feature = "wgpu")]
     gpu::watch_panics();
     #[cfg(feature = "wgpu")]

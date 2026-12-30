@@ -521,6 +521,64 @@ fn windows_lists_opengl_without_a_dx12_gpu_or_with_an_adapter_named() {
     assert!(!any_hardware(&[]), "Windows 7");
 }
 
+/// OpenGL's driver, which a copy of the app tries first: a refused one is never in the window's instance,
+/// and with Direct3D 12 out too the person is told, instead of a start that crashes again.
+#[test]
+fn a_refused_opengl_is_left_out_and_nothing_left_is_an_error() {
+    let refused = || Some("the copy ended without an answer".to_string());
+    let crashed = LeftOut { adapters: vec!["Dx12:8086:3184".into()], ..LeftOut::default() };
+    assert_eq!(lists_opengl(OpenGl::Listed, &crashed, || None), Ok(true));
+    assert_eq!(lists_opengl(OpenGl::Listed, &crashed, refused), Ok(false), "Direct3D 12 still has WARP, or another GPU");
+    let listing = LeftOut { opengl_only: true, ..LeftOut::default() };
+    assert_eq!(lists_opengl(OpenGl::Listed, &listing, || None), Ok(true));
+    let why = lists_opengl(OpenGl::Listed, &listing, refused).unwrap_err();
+    assert!(why.contains("Direct3D 12") && why.contains("the copy ended without an answer"), "{why}");
+}
+
+/// A computer that opens fine today starts as before: the driver isn't asked for, and a hybrid laptop's
+/// first start has the same adapters in the same order, OpenGL refused or not.
+#[test]
+fn a_first_start_with_a_dx12_gpu_asks_nothing_and_keeps_its_adapter() {
+    let first = LeftOut::default();
+    let wanted = opengl_needed(&first, false, false, || true);
+    let listed = lists_opengl(wanted, &first, || panic!("the driver was loaded for nothing"));
+    assert_eq!(listed, Ok(false));
+    if cfg!(windows) {
+        assert_eq!(first.backends(backends(Backends::all(), false, false)), Backends::DX12);
+    }
+    let with_opengl = vec![
+        pci_gpu("NVIDIA GeForce RTX 3090", Backend::Dx12, DeviceType::DiscreteGpu, NVIDIA_3090),
+        pci_gpu("Intel(R) UHD Graphics", Backend::Dx12, DeviceType::IntegratedGpu, INTEL_IGPU),
+        pci_gpu("Microsoft Basic Render Driver", Backend::Dx12, DeviceType::Cpu, WARP),
+        pci_gpu("Intel(R) UHD Graphics", Backend::Gl, DeviceType::Other, (INTEL_IGPU.0, 0)),
+    ];
+    let without = with_opengl[..3].to_vec();
+    for displays in [vec![primary(INTEL_IGPU)], vec![primary(NVIDIA_3090), monitor(INTEL_IGPU)], vec![]] {
+        for power in [PowerPreference::LowPower, PowerPreference::HighPerformance] {
+            let first = |c: &[Candidate]| names(c, &adapter_order(c, power, &displays, None, None, &[]))[0].clone();
+            assert_eq!(first(&with_opengl), first(&without), "{displays:?} {power:?}");
+        }
+    }
+    let order = adapter_order(&without, PowerPreference::LowPower, &[primary(INTEL_IGPU)], None, None, &[]);
+    assert_eq!(names(&without, &order)[0], "Intel(R) UHD Graphics", "the GPU of the panel");
+}
+
+/// The start that had nothing left doesn't keep the app closed for good: the next one tries everything.
+#[test]
+fn a_start_with_nothing_left_forgets_the_crashes() {
+    let (dir, _no_spawns) = start_dir("nothing-left");
+    // A start that crashed while it listed the adapters: nothing cleared its record.
+    let crashed = Startup::default();
+    crashed.track(&dir, None, false);
+    drop(crashed);
+    let startup = Startup::default();
+    let left_out = startup.track(&dir, None, false);
+    assert_eq!(left_out.opengl_only, !cfg!(target_os = "macos"));
+    startup.give_up();
+    assert_eq!(next_start(&dir, false), LeftOut::default());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn power_preference_follows_the_environment_then_the_preference() {
     assert_eq!(power_preference(None, None), AUTOMATIC);

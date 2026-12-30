@@ -47,8 +47,6 @@ craft-desktop-theme = { workspace = true }
 [target.'cfg(windows)'.dependencies]
 craft-update = { workspace = true }
 clipboard-win = { workspace = true }
-# Whether anybody can read standard error (src/startup_failure.rs); already in the build through craft-platform.
-winapi-util = "0.1"
 # Which GPU drives which display (EnumDisplayDevices, src/gpu.rs), so the window is drawn on the
 # GPU that shows it: drawing on a GPU without a monitor reset the display driver. Safe wrappers over
 # Win32 (MIT); the `user` feature is User32.dll only. Only the wgpu renderer chooses an adapter.

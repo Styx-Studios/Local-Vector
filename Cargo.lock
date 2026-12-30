@@ -3255,7 +3255,6 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "webbrowser",
- "winapi-util",
  "windows",
  "winit",
  "winresource",
