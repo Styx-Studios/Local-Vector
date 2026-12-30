@@ -60,7 +60,12 @@ struct Asked {
     what: Close,
     /// The field that had the keyboard gave it up, in a pass that drew it since.
     let_go: bool,
+    /// It waits for the work in the background, and the person goes on working.
+    waits: bool,
 }
+
+/// How often a close that waits looks at the work again, which wakes nothing when it ends.
+const LOOK_AGAIN: Duration = Duration::from_millis(100);
 
 /// The open dialog as it came up, to tell whether the person changed anything in it.
 #[derive(Default)]
@@ -166,7 +171,38 @@ impl LocalvectorApp {
     /// end of this pass, or of the next one when a field has to take what was typed in it first. (A
     /// command of the control channel closes at once: it answers for what it finds.)
     pub(crate) fn person_closes(&mut self, what: Close) {
-        self.closing.asked = Some(Asked { what, let_go: false });
+        self.closing.asked = Some(Asked { what, let_go: false, waits: false });
+    }
+
+    /// Work in the background failed. A close that waited for it doesn't go on: it would take the news of
+    /// the failure with it.
+    pub(crate) fn keep_open_after_a_failure(&mut self) {
+        if self.closing.asked.take_if(|asked| asked.waits).is_some() {
+            self.closing.notice = None;
+        }
+    }
+
+    /// Whether the close on its way waits for a save, an export or a print to end: a document counts as
+    /// saved only then, and the file would be cut short. Waiting on this thread would freeze the window for
+    /// as long as it takes, and with it the Cancel of the export.
+    fn close_waits_for_work(&mut self, ctx: &egui::Context) -> bool {
+        let Some(asked) = &mut self.closing.asked else { return false };
+        if self.background.jobs.is_empty() {
+            if std::mem::take(&mut asked.waits) {
+                // What was typed since has to be taken first, as when it was asked for.
+                asked.let_go = false;
+                self.closing.notice = None;
+            }
+            return false;
+        }
+        if !std::mem::replace(&mut asked.waits, true) {
+            for job in &mut self.background.jobs {
+                job.hidden = false;
+            }
+            self.say_waiting(ctx);
+        }
+        ctx.request_repaint_after(LOOK_AGAIN);
+        true
     }
 
     /// Whether a close a person asked for has yet to run.
@@ -176,13 +212,14 @@ impl LocalvectorApp {
 
     /// Whether closing the app has to wait for the end of the pass: something is begun, or not saved.
     pub(crate) fn close_has_to_ask(&self, ctx: &egui::Context) -> bool {
-        ctx.text_edit_focused() || self.ui.dialog.is_some() || self.drag_under_way(ctx) || unsaved::any_dirty(self)
+        let begun = ctx.text_edit_focused() || self.ui.dialog.is_some() || self.drag_under_way(ctx);
+        begun || !self.background.jobs.is_empty() || unsaved::any_dirty(self)
     }
 
     /// Before a pass draws anything: with a close on its way, the field being typed in gives up the
     /// keyboard, and takes its text as after a click elsewhere.
     pub(crate) fn begin_closing_pass(&mut self, ctx: &egui::Context) {
-        let Some(asked) = &mut self.closing.asked else { return };
+        let Some(asked) = self.closing.asked.as_mut().filter(|asked| !asked.waits) else { return };
         asked.let_go = true;
         if ctx.text_edit_focused() {
             ctx.memory_mut(|m| {
@@ -211,6 +248,9 @@ impl LocalvectorApp {
             i.events.iter().any(by_hand)
         });
         self.closing.dialog.note(self.ui.dialog.as_ref(), hand);
+        if self.close_waits_for_work(ctx) {
+            return;
+        }
         let typing = ctx.text_edit_focused();
         let Some(asked) = self.closing.asked.take_if(|asked| asked.let_go || !typing) else {
             if self.closing.asked.is_some() {

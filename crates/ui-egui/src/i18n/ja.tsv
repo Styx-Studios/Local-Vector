@@ -3349,6 +3349,7 @@ mark-style	Japanese	日本式
 	Your browser downloads the files (several as one .zip).	ブラウザーがファイルをダウンロードします (複数の場合は 1 つの.zip にまとめられます)。
 	Your changes will be lost if you don't save them.	保存しないと変更は失われます。
 	Something is still being edited. Finish or cancel it, then close.	まだ編集中のものがあります。完了またはキャンセルしてから閉じてください。
+	Closing as soon as the work in progress is done.	進行中の処理が終わり次第閉じます。
 	Wait for the work in progress to finish first; the update restarts the app.	先に進行中の処理が終わるまでお待ちください。アップデートするとアプリが再起動します。
 	Save or close your documents first; the update restarts the app.	先にドキュメントを保存するか閉じてください。アップデートするとアプリが再起動します。
 	Finish what you are editing first; the update restarts the app.	先に編集中の作業を終えてください。アップデートするとアプリが再起動します。

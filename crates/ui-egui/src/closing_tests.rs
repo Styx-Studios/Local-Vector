@@ -370,6 +370,7 @@ fn the_sentences_of_a_close_say_tu_in_spanish() {
         ("Save or close your documents first; the update restarts the app.", "Guarda o cierra "),
         ("Finish what you are editing first; the update restarts the app.", "Termina "),
         ("Answer the open dialog first; the update restarts the app.", "Responde "),
+        ("Closing as soon as the work in progress is done.", "Se cerrará "),
     ];
     let spanish = crate::i18n::Lang::from_code("es").unwrap();
     for (sentence, tu) in says {
@@ -790,11 +791,90 @@ fn a_close_held_back_says_why_over_the_dialog() {
         assert_eq!(dialog(&window), Some("newDocument"));
         assert!(says_why(&window), "{:?}", window.drawn);
         // It goes by itself.
-        window.app.closing.notice.as_mut().unwrap().until = 0.0;
+        window.app.closing.notice = Some(super::notice::Notice::Unfinished { until: 0.0 });
         window.frame(vec![]);
         window.frame(vec![]);
         assert!(!says_why(&window) && dialog(&window) == Some("newDocument"));
     }
+}
+
+/// A window with a saved document whose print ends with what is sent to the channel, or in a few seconds:
+/// a close that waited on the window's thread would hang the test.
+fn printing(window: &mut Window) -> std::sync::mpsc::Sender<Result<Value, String>> {
+    window.app.services.write_shared = Some(Arc::new(|_: &str, _: &[u8]| Ok(())));
+    saved(window);
+    let (end, ended) = channel();
+    let work = move |_: background::Writer| ended.recv_timeout(Duration::from_secs(5)).unwrap_or(Ok(Value::Null));
+    background::run(&mut window.app, true, "Printing".into(), None, work, |_, r| r).unwrap();
+    end
+}
+
+/// Frames until the work in the background has ended, and the close after it.
+fn work_ends(window: &mut Window) {
+    let start = Instant::now();
+    while !window.app.background.jobs.is_empty() && start.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(5));
+        window.frame(vec![]);
+    }
+    for _ in 0..3 {
+        window.frame(vec![]);
+    }
+}
+
+/// The window lives while a print or an export ends, says that it will close, and then closes.
+#[test]
+fn a_close_waits_for_the_work_without_freezing_the_window() {
+    let mut window = Window::new();
+    let end = printing(&mut window);
+    window.app.background.jobs[0].hidden = true;
+    assert!(!window.close());
+    assert_eq!(window.app.background.jobs.len(), 1, "the window's thread waited for it");
+    assert!(!window.app.background.jobs[0].hidden, "an export sent to the background shows how far it is again");
+    // Past the time a quick save takes.
+    for _ in 0..40 {
+        window.frame(vec![]);
+    }
+    let sentence = "Closing as soon as the work in progress is done.";
+    assert!(window.drawn.iter().any(|text| text == sentence), "{:?}", window.drawn);
+    assert_ne!(window.app.ui.status, "quit");
+    end.send(Ok(Value::Null)).unwrap();
+    work_ends(&mut window);
+    assert_eq!((dialog(&window), window.app.ui.status.as_str()), (None, "quit"));
+    assert!(window.close(), "the host closes it, and nothing holds it");
+}
+
+/// Meanwhile the person can go on, and what they type is taken before the close asks about it.
+#[test]
+fn what_is_typed_while_a_close_waits_is_kept() {
+    let mut window = Window::new();
+    let end = printing(&mut window);
+    assert!(!window.close());
+    let id = window.app.session.active().unwrap().doc.layers[0].id.0;
+    window.app.run("window.panel", json!({"panel": "layers"})).unwrap();
+    window.frame(vec![]);
+    window.ctx.data_mut(|d| d.insert_temp(egui::Id::unique("layers-rename"), (id, String::new())));
+    for _ in 0..4 {
+        window.frame(vec![]);
+    }
+    assert!(window.ctx.text_edit_focused(), "the close took the field away");
+    window.frame(vec![Event::Text("Sky".into())]);
+    end.send(Ok(Value::Null)).unwrap();
+    work_ends(&mut window);
+    assert_eq!(dialog(&window), Some(crate::unsaved::KIND));
+    let name = window.app.session.active().unwrap().doc.layers[0].name.clone().unwrap_or_default();
+    assert!(name.contains("Sky"), "{name}");
+}
+
+/// The printer refuses: the window stays, or nobody would know.
+#[test]
+fn a_close_does_not_go_on_after_the_work_it_waited_for_failed() {
+    let mut window = Window::new();
+    let end = printing(&mut window);
+    assert!(!window.close());
+    end.send(Err("no paper".into())).unwrap();
+    work_ends(&mut window);
+    assert_eq!(window.app.ui.status, "Printing failed: no paper");
+    assert_eq!(window.app.session.documents().len(), 1);
 }
 
 /// Two commands ask for their options in dialogs of one kind: what the second starts with is no change the

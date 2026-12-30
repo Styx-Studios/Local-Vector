@@ -238,5 +238,6 @@ fn finish(app: &mut LocalvectorApp, (id, r): Done) {
 fn apply(app: &mut LocalvectorApp, job: Job, r: Result<Value, String>) {
     if let Err(e) = (job.then)(app, r) {
         app.status(format!("{} failed: {e}", job.label));
+        app.keep_open_after_a_failure();
     }
 }
