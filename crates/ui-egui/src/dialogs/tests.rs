@@ -13,11 +13,15 @@ fn app() -> LocalvectorApp {
     app
 }
 
-/// One headless frame of the dialog layer.
+/// One headless frame of the dialog layer, on the screen since the frame before when `input` has keys:
+/// a dialog doesn't hear those of the frame that first shows it.
 fn frame(app: &mut LocalvectorApp, input: egui::RawInput) {
     let ctx = egui::Context::default();
     theme::install_fonts(&ctx);
     theme::apply(&ctx, Default::default());
+    if !input.events.is_empty() {
+        ctx.run_ui(Default::default(), |ui| show(app, ui.ctx())).textures_delta.clear();
+    }
     let mut out = ctx.run_ui(input, |ui| show(app, ui.ctx()));
     out.textures_delta.clear();
 }
@@ -646,8 +650,11 @@ fn a_dialog_opens_with_its_first_field_focused_so_typing_and_enter_apply() {
     theme::install_fonts(&ctx);
     theme::apply(&ctx, Default::default());
     let frame = |app: &mut LocalvectorApp, events: Vec<egui::Event>| {
-        let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| show(app, ui.ctx()));
-        out.textures_delta.clear();
+        let up = crate::test_window::let_go(&events);
+        for events in [events, up] {
+            let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| show(app, ui.ctx()));
+            out.textures_delta.clear();
+        }
     };
     let enter = || egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
     let bounds = |app: &LocalvectorApp| app.session.doc().unwrap().doc.node(localvector_doc::NodeId(id)).unwrap().geometric_bounds().unwrap();
@@ -708,8 +715,10 @@ fn shift_enter_in_a_dialog_field_applies_it_and_confirms_the_dialog() {
         out.textures_delta.clear();
         out
     };
+    // Let go in the frame before: the one that closed the dialog before this one is not held.
     let shift_enter =
         || egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::SHIFT };
+    let let_go = || crate::test_window::let_go(&[shift_enter()]);
     let bounds = |app: &LocalvectorApp| app.session.doc().unwrap().doc.node(localvector_doc::NodeId(id)).unwrap().geometric_bounds().unwrap();
     // Move…: type 15 over its first field and press Shift+Enter.
     let before = bounds(&app);
@@ -723,7 +732,7 @@ fn shift_enter_in_a_dialog_field_applies_it_and_confirms_the_dialog() {
     assert!((after.x0 - before.x0 - 15.0).abs() < 1e-6 && (after.y0 - before.y0).abs() < 1e-6, "{before:?} → {after:?}");
     // New Document (the recent 200 × 200 pt size): click into Width, type 300 and press Shift+Enter.
     app.run("file.newDialog", json!({})).unwrap();
-    frame(&mut app, vec![]);
+    frame(&mut app, let_go());
     let out = frame(&mut app, vec![]);
     fn walk(s: &egui::Shape, out: &mut Vec<(String, egui::Pos2)>) {
         match s {
@@ -1676,8 +1685,10 @@ impl Frames {
 
     fn key(&mut self, app: &mut LocalvectorApp, key: egui::Key, modifiers: egui::Modifiers) {
         let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+        let mut up = crate::test_window::let_go(std::slice::from_ref(&event));
+        up.push(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
         self.run(app, vec![egui::Event::ModifiersChanged(modifiers), event]);
-        self.run(app, vec![egui::Event::ModifiersChanged(egui::Modifiers::NONE)]);
+        self.run(app, up);
     }
 }
 

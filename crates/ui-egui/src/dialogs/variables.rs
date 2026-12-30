@@ -314,6 +314,7 @@ fn values_of(d: &Dialog, vars: &Variables) -> Value {
 fn text_area(ui: &mut egui::Ui, d: &mut Dialog, key: &str, width: f32) {
     let mut s = d.str(key);
     let r = ui.add(egui::TextEdit::multiline(&mut s).desired_width(width).desired_rows(4));
+    crate::answer_keys::lines(&r);
     if r.changed() {
         set_text(d, key, s);
     }

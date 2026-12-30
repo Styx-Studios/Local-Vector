@@ -136,6 +136,9 @@ pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
     }
     let list = commands(app, ctx, crate::i18n::current());
     let labels = Labels { placeholder: tl!("Search commands and tools…"), empty: tl!("No matching commands") };
+    // Enter runs the first match: not the one that opened the box.
+    let id = egui::Id::unique("palette-asked");
+    crate::answer_keys::asking(ctx, id, id);
     let ran = app.palette_box.show(ctx, &labels, &list);
     app.ui.palette_open = app.palette_box.is_open();
     let Some(id) = ran else { return };

@@ -136,7 +136,7 @@ impl Strip {
         app.ui.dialog = Some(d);
         let r = match action {
             Some(run) => run(app),
-            None if outside.clicked() || ctx.input(|i| i.key_pressed(egui::Key::Enter)) => super::confirm(app),
+            None if outside.clicked() || crate::answer_keys::enter(ctx, super::turn(ctx)) => super::confirm(app),
             None => Ok(Value::Null),
         };
         if let Err(e) = r {

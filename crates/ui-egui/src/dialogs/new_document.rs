@@ -186,7 +186,7 @@ struct Buttons {
 impl Buttons {
     /// Act on the buttons (Enter also creates) once the window is drawn.
     fn finish(self, app: &mut LocalvectorApp, ctx: &egui::Context, d: Dialog) {
-        let create = self.create || ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !ctx.memory(|m| m.focused().is_some());
+        let create = self.create || crate::answer_keys::enter(ctx, super::turn(ctx)) && !ctx.memory(|m| m.focused().is_some());
         app.ui.dialog = Some(d);
         if self.close {
             app.ui.dialog = None;
@@ -409,7 +409,8 @@ fn save_row(app: &mut LocalvectorApp, ui: &mut egui::Ui, d: &mut Dialog) {
     ui.add_space(4.0);
     form::caption(ui, tl!("Preset Name"));
     ui.horizontal(|ui| {
-        let enter = form::text_edit(ui, d, "presetName", DETAILS - 140.0).lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        // Taken: the Enter that saves the preset doesn't create the document too.
+        let enter = form::text_edit(ui, d, "presetName", DETAILS - 140.0).lost_focus() && crate::answer_keys::take_press(ui.ctx(), egui::Key::Enter);
         if widgets::flat_button(ui, tl!("Save"), 54.0).clicked() || enter {
             let mut p: Map<String, Value> = PARAMS.iter().filter_map(|k| Some((k.to_string(), d.fields.get(*k)?.clone()))).collect();
             p.insert("name".into(), json!(d.str("presetName")));

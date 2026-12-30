@@ -147,7 +147,7 @@ pub use save_pdf::{open as open_save_pdf, open_preset as open_pdf_preset};
 pub use tools::open_tool_dialog;
 
 use crate::state::Dialog;
-use crate::{LocalvectorApp, widgets};
+use crate::{LocalvectorApp, answer_keys, widgets};
 
 type DialogResult = Result<Value, String>;
 
@@ -566,16 +566,27 @@ pub(crate) fn settle(app: &mut LocalvectorApp) {
     missing_fonts::open_next(app);
 }
 
-/// The field of a dialog that a save panel opened (its format's options): Enter doesn't confirm it
-/// until Enter has been let go.
-pub(crate) const AFTER_PANEL: &str = "__afterPanel";
+/// What tells the question `d` asks from the one before it: its kind, and for those that ask about
+/// something else each time, what. "Save changes?" of the next document is another question, and the
+/// key that answered the first is not its answer ([`answer_keys::asking`]).
+fn question(d: &Dialog) -> egui::Id {
+    // Never a field the person edits: the dialog would be a new one at every letter.
+    let about: &[&str] = match d.kind.as_str() {
+        crate::unsaved::KIND => &["uid", "reason"],
+        confirm::KIND | confirm::MESSAGE | confirm::REPLACE => &["message", "detail", "path"],
+        _ => &["__command"],
+    };
+    let about: Vec<String> = about.iter().filter_map(|k| d.fields.get(*k)).map(Value::to_string).collect();
+    egui::Id::unique(("dialog-question", d.kind.as_str(), about))
+}
 
-/// Marks the open dialog, if any, as one a save panel opened ([`AFTER_PANEL`]): the Enter that
-/// closed the panel, still held, doesn't confirm it.
-pub(crate) fn opened_by_panel(app: &mut LocalvectorApp) {
-    if let Some(d) = app.ui.dialog.as_mut() {
-        d.fields.insert(AFTER_PANEL.into(), json!(true));
-    }
+fn asked_id() -> egui::Id {
+    egui::Id::unique("dialog-asked")
+}
+
+/// Whether the open dialog hears the keyboard in this pass, for the ones that draw their own window.
+pub(crate) fn turn(ctx: &egui::Context) -> answer_keys::Turn {
+    answer_keys::turn(ctx, asked_id())
 }
 
 /// Draws the active dialog and handles shared initial focus, keyboard shortcuts and actions.
@@ -584,14 +595,14 @@ pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
     about::show(app, ctx);
     settle(app);
     confirm::show_waiting(app);
-    // The kind of dialog shown last frame: a different one (or none) means this one just opened, and
+    // The dialog shown last frame: a different one (or none) means this one just opened, and
     // its first field is to take the keyboard focus (`focus_id`, until a field takes it).
     let (shown_id, focus_id) = (egui::Id::unique("dialog-shown"), egui::Id::unique("dialog-focus-pending"));
     let Some(mut d) = app.ui.dialog.clone() else {
         revolve_gizmo::clear(ctx);
         app.ui.dialog_file = None;
         ctx.data_mut(|m| {
-            m.remove::<String>(shown_id);
+            m.remove::<egui::Id>(shown_id);
             m.remove::<bool>(focus_id);
         });
         return;
@@ -599,14 +610,15 @@ pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
     if !revolve_gizmo::active(&d) {
         revolve_gizmo::clear(ctx);
     }
-    let opened = ctx.data(|m| m.get_temp::<String>(shown_id)).as_deref() != Some(d.kind.as_str());
+    let question = question(&d);
+    let opened = ctx.data(|m| m.get_temp::<egui::Id>(shown_id)) != Some(question);
     if opened {
         // It would open under the card of an update, which has the keyboard.
         crate::updates_ui::step_aside(app);
     }
     let focus_first = ctx.data_mut(|m| {
         if opened {
-            m.insert_temp(shown_id, d.kind.clone());
+            m.insert_temp(shown_id, question);
             m.insert_temp(focus_id, true);
         }
         m.get_temp::<bool>(focus_id).unwrap_or(false)
@@ -619,6 +631,7 @@ pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
     }
     let focus_first = focus_first && !clicked;
     let spec = spec(&d.kind);
+    let turn = answer_keys::asking(ctx, asked_id(), question);
     if let Some(window) = spec.window {
         return window(app, ctx);
     }
@@ -628,11 +641,7 @@ pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
     let mut reset = false;
     let mut discard = false;
     let mut alternate = false;
-    // Opened as a save panel closed: the Enter that closed it isn't this dialog's, until it is let go.
-    let after_panel = d.bool(AFTER_PANEL);
-    if after_panel && !ctx.input(|i| i.key_down(egui::Key::Enter) || i.key_pressed(egui::Key::Enter)) {
-        d.fields.remove(AFTER_PANEL);
-    }
+
     let heading = (spec.heading)(&d);
     let revolves = revolve_gizmo::active(&d);
     if revolves {
@@ -724,7 +733,7 @@ pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
         });
     });
     let rejected = ctx.data_mut(|d| d.remove_temp::<bool>(widgets::dialog_reject_commit_flag())).unwrap_or(false);
-    if spec.ok.is_some() && ok_enabled && !after_panel && !rejected && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+    if spec.ok.is_some() && ok_enabled && !rejected && answer_keys::enter(ctx, turn) {
         ok = true;
     }
     if discard {

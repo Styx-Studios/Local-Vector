@@ -103,6 +103,7 @@ pub enum Pressed {
 /// ([`crate::plugin_runs`]).
 pub fn window(ctx: &egui::Context, id: &str, heading: &str, body: impl FnOnce(&mut egui::Ui)) -> Option<Pressed> {
     let mut pressed = None;
+    let turn = crate::answer_keys::asking(ctx, egui::Id::unique((id, "asked")), egui::Id::unique(id));
     modal::show(ctx, heading, egui::Id::unique(id), -40.0, 20, |ui| {
         ui.set_width(360.0);
         modal::heading(ui, heading);
@@ -120,7 +121,7 @@ pub fn window(ctx: &egui::Context, id: &str, heading: &str, body: impl FnOnce(&m
             }
         });
     });
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    if crate::answer_keys::escape(ctx, turn) {
         pressed = Some(Pressed::Cancel);
     }
     pressed

@@ -269,9 +269,7 @@ pub fn save(app: &mut LocalvectorApp, mode: SaveMode, p: &Value, ask_options: bo
     }
     if ask && asks_options(mode, chosen.format) {
         let path = chosen.path.clone().unwrap_or_default();
-        let r = ask_format_options(app, mode, chosen.format, &path);
-        crate::dialogs::opened_by_panel(app);
-        return r;
+        return ask_format_options(app, mode, chosen.format, &path);
     }
     write_plan(app, chosen)
 }

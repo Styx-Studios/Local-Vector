@@ -526,7 +526,7 @@ pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
             }
         });
     });
-    if !manage && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+    if !manage && crate::answer_keys::enter(ctx, crate::dialogs::turn(ctx)) {
         ok = true;
     }
     app.ui.dialog = Some(d);

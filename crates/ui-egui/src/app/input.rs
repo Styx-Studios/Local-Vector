@@ -13,6 +13,9 @@ impl LocalvectorApp {
         }
         self.write_formats_before_text_input(ctx);
         native_menu::run(self, ctx);
+        // Before anything reads the keyboard.
+        let after_dialog = std::mem::take(&mut self.picks.just_closed);
+        crate::answer_keys::begin_pass(ctx, after_dialog, self.session.tool_wants_text());
         if self.fonts_ready {
             tools_float::cancel_move_on_escape(self, ctx);
             shortcuts::handle(self, ctx);

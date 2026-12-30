@@ -132,7 +132,8 @@ pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
             app.ui.status = e;
         }
     }
-    if close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    // Escape is every dialog's, and an open list's before it ([`crate::shortcuts::handle`]).
+    if close {
         app.ui.dialog = None;
     } else if app.ui.dialog.is_some() {
         app.ui.dialog = Some(d);

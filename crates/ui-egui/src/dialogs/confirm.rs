@@ -59,7 +59,7 @@ pub(crate) fn ask_replace(app: &mut LocalvectorApp, path: &str, typed: &str) {
         &[("typed", &typed)],
     );
     let under = app.ui.dialog.take().and_then(|d| serde_json::to_value(d).ok());
-    let fields = json!({"message": message, "detail": detail, "path": path, super::PARENT: under, super::AFTER_PANEL: true});
+    let fields = json!({"message": message, "detail": detail, "path": path, super::PARENT: under});
     app.ui.dialog = Some(Dialog::new(REPLACE, fields));
 }
 

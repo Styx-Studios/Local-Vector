@@ -302,6 +302,9 @@ pub(super) fn recessed_text(
             (rect, resp)
         })
         .inner;
+    if rows > 1 {
+        crate::answer_keys::lines(&resp);
+    }
     let resp = name_field(label_field(resp, label), name);
     let focused = ui.memory(|m| m.has_focus(id));
     ui.data_mut(|d| {

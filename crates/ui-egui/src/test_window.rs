@@ -17,6 +17,18 @@ pub(crate) struct Window {
 
 const SCREEN: egui::Vec2 = egui::vec2(1200.0, 800.0);
 
+/// The releases of the keys `events` press: without them egui takes the next press of the same key for
+/// the repeat of a held one.
+pub(crate) fn let_go(events: &[Event]) -> Vec<Event> {
+    let up = |e: &Event| match e {
+        Event::Key { key, physical_key, pressed: true, modifiers, .. } => {
+            Some(Event::Key { key: *key, physical_key: *physical_key, pressed: false, repeat: false, modifiers: *modifiers })
+        }
+        _ => None,
+    };
+    events.iter().filter_map(up).collect()
+}
+
 impl Window {
     /// With a rectangle selected on the canvas.
     pub(crate) fn new() -> Self {

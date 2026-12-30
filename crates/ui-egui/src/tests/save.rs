@@ -36,13 +36,15 @@ fn objects(app: &LocalvectorApp) -> usize {
     app.session.doc().unwrap().doc.node_count()
 }
 
-/// One headless frame of the dialog layer with Enter pressed (OK).
+/// The dialog layer on the screen, then Enter pressed (OK).
 fn press_ok(app: &mut LocalvectorApp) {
     let ctx = egui::Context::default();
     theme::install_fonts(&ctx);
     let key = egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
-    let mut out = ctx.run_ui(egui::RawInput { events: vec![key], ..Default::default() }, |ui| dialogs::show(app, ui.ctx()));
-    out.textures_delta.clear();
+    for events in [vec![], vec![key]] {
+        let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| dialogs::show(app, ui.ctx()));
+        out.textures_delta.clear();
+    }
 }
 
 #[test]

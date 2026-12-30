@@ -239,7 +239,7 @@ pub(crate) fn show_dialog(app: &mut LocalvectorApp, ctx: &egui::Context) {
             }
         });
     });
-    if ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+    if crate::answer_keys::enter(ctx, crate::dialogs::turn(ctx)) {
         ok = true;
     }
     app.ui.dialog = Some(d);

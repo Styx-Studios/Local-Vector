@@ -108,6 +108,9 @@ pub(crate) struct Picks {
     replacing: Option<Replacing>,
     /// The file that question's OK allows to be replaced while what asked runs again.
     replace_ok: Option<String>,
+    /// A dialog closed since the last pass read the keyboard: the key that closed it may still be
+    /// down ([`crate::answer_keys::begin_pass`]).
+    pub(crate) just_closed: bool,
 }
 
 /// A save dialog's answer that names, once the app gave it an extension, a file that is there.
@@ -295,6 +298,7 @@ fn ask(app: &mut LocalvectorApp, request: PickRequest) -> Option<PickAnswer> {
         (None, Some(_)) => log::warn!("a file dialog asked for outside a command, a dialog's OK or a button: {request:?}"),
         _ => {}
     }
+    app.picks.just_closed = true;
     let s = &mut app.services;
     let one = |p: Option<String>| Some(p.into_iter().collect());
     match &request {
@@ -335,6 +339,7 @@ pub(crate) fn poll(app: &mut LocalvectorApp, ctx: &egui::Context) {
     };
     let Some(Waiting { request, entry, doc, .. }) = app.picks.waiting.take() else { return };
     app.picks.refused = false;
+    app.picks.just_closed = true;
     // Once more: what waited for the dialog (files from the Finder, the menu bar) goes on.
     ctx.request_repaint();
     if answer.is_empty() {

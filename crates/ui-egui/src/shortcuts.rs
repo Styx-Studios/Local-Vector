@@ -209,7 +209,8 @@ pub fn handle(app: &mut LocalvectorApp, ctx: &egui::Context) {
         // Escape closes a dropdown list or popover open in the dialog (each closes itself on it) and
         // leaves the dialog open.
         let popup = app.ui.dialog.as_ref().is_some_and(|d| egui::Popup::is_any_open(ctx) || crate::dialogs::brush_options::tips_open(d));
-        if !popup && ctx.input(|i| i.key_pressed(Key::Escape)) {
+        // Taken out of the input: it closes this and nothing else drawn later in the pass.
+        if !popup && crate::answer_keys::take_press(ctx, Key::Escape) {
             crate::dialogs::cancel(app);
             app.ui.palette_open = false;
         }

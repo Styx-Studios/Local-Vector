@@ -47,17 +47,15 @@ fn with_art(services: Services) -> LocalvectorApp {
     app
 }
 
-/// One headless frame of the dialog layer; `enter` presses OK.
+/// One headless frame of the dialog layer; `enter` presses OK in the frame after it.
 fn frame(app: &mut LocalvectorApp, enter: bool) {
     let ctx = egui::Context::default();
     theme::install_fonts(&ctx);
-    let events = if enter {
-        vec![egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }]
-    } else {
-        vec![]
-    };
-    let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| super::super::show(app, ui.ctx()));
-    out.textures_delta.clear();
+    let key = egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+    for events in std::iter::once(vec![]).chain(enter.then_some(vec![key])) {
+        let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| super::super::show(app, ui.ctx()));
+        out.textures_delta.clear();
+    }
 }
 
 fn dialog(app: &LocalvectorApp) -> &Dialog {

@@ -151,12 +151,14 @@ fn key_frame(app: &mut LocalvectorApp, key: egui::Key) {
     theme::install_fonts(&ctx);
     theme::apply(&ctx, Default::default());
     let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
-    let input = egui::RawInput { events: vec![event], ..Default::default() };
-    let mut out = ctx.run_ui(input, |ui| {
-        crate::shortcuts::handle(app, ui.ctx());
-        super::show(app, ui.ctx());
-    });
-    out.textures_delta.clear();
+    // On the screen first, then the key.
+    for events in [vec![], vec![event]] {
+        let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+            crate::shortcuts::handle(app, ui.ctx());
+            super::show(app, ui.ctx());
+        });
+        out.textures_delta.clear();
+    }
 }
 
 #[test]

@@ -246,9 +246,7 @@ pub(super) fn text_area_named(ui: &mut egui::Ui, d: &mut Dialog, key: &str, name
     if r.inner.changed() {
         d.fields.insert(key.into(), Value::String(s));
     }
-    if r.inner.has_focus() {
-        ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-    }
+    crate::answer_keys::lines(&r.inner);
     match name {
         Some(name) => r.inner.accessible_name(name),
         None => crate::widgets::label_field(r.inner, label),
@@ -430,7 +428,9 @@ pub(super) fn param_fields(
                     }
                     Value::String(mut s) if s.contains('\n') => {
                         // Multi-line values (Graph Data CSV) get a text area.
-                        if ui.add(egui::TextEdit::multiline(&mut s).desired_width(260.0).desired_rows(8).font(egui::TextStyle::Monospace)).changed() {
+                        let r = ui.add(egui::TextEdit::multiline(&mut s).desired_width(260.0).desired_rows(8).font(egui::TextStyle::Monospace));
+                        crate::answer_keys::lines(&r);
+                        if r.changed() {
                             d.fields.insert(k.clone(), json!(s));
                             changed = true;
                         }

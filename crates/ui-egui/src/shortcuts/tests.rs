@@ -1041,14 +1041,17 @@ fn enter_opens_the_tools_dialog_and_leaves_it_open() {
     app.session.execute("file.new", &json!({"width": 400, "height": 300})).unwrap();
     let ctx = egui::Context::default();
     let enter = || egui::Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
-    // A whole app frame: the shortcuts first, then the UI, where a dialog takes its Enter.
+    // Whole app frames: the shortcuts first, then the UI, where a dialog takes its Enter; then the keys let go.
     let frame = |app: &mut LocalvectorApp, events: Vec<egui::Event>| {
         let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0)));
-        let mut out = ctx.run_ui(egui::RawInput { events, screen_rect, ..Default::default() }, |ui| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        });
-        out.textures_delta.clear();
+        let up = crate::test_window::let_go(&events);
+        for events in [events, up] {
+            let mut out = ctx.run_ui(egui::RawInput { events, screen_rect, ..Default::default() }, |ui| {
+                app.logic(ui.ctx());
+                app.ui(ui);
+            });
+            out.textures_delta.clear();
+        }
     };
     let kind = |app: &LocalvectorApp| app.ui.dialog.as_ref().map(|d| d.kind.clone());
     // The undo steps and the journal entries (the dialog's OK runs its command, which the journal records).
@@ -1097,11 +1100,14 @@ fn enter_after_a_drag_repeats_its_offset() {
     let enter = || egui::Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
     let frame = |app: &mut LocalvectorApp, events: Vec<egui::Event>| {
         let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0)));
-        let mut out = ctx.run_ui(egui::RawInput { events, screen_rect, ..Default::default() }, |ui| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        });
-        out.textures_delta.clear();
+        let up = crate::test_window::let_go(&events);
+        for events in [events, up] {
+            let mut out = ctx.run_ui(egui::RawInput { events, screen_rect, ..Default::default() }, |ui| {
+                app.logic(ui.ctx());
+                app.ui(ui);
+            });
+            out.textures_delta.clear();
+        }
     };
     let lefts = |app: &LocalvectorApp| {
         let kids = app.session.doc().unwrap().doc.layers[0].children().unwrap();
