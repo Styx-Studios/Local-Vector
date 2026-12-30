@@ -207,7 +207,7 @@ fn combo_field(ui: &mut Ui, id: egui::Id, label: Option<PreviousLabel>, name: Op
 }
 
 /// A popover anchored to `resp`, opened and closed by `toggle` (usually `resp.clicked()`), and
-/// closed by Escape, a click outside it and outside any popup it opened, or a frame in which its
+/// closed by Escape, a press outside it and outside any popup it opened, or a frame in which its
 /// anchor isn't shown. Use it instead of `egui::Popup::menu` when the popover holds dropdowns or
 /// popups of its own: egui remembers one open popup at a time, so opening a dropdown inside a
 /// remembered popup would close the popup (and the dropdown with it). This one keeps its open
@@ -217,26 +217,29 @@ pub fn popover<R>(resp: &Response, toggle: bool, content: impl FnOnce(&mut Ui) -
     let id = resp.id.with("popover");
     let frame = ctx.cumulative_frame_nr();
     let was_open = ctx.data(|d| d.get_temp::<u64>(id)).is_some_and(|f| f + 1 >= frame);
-    let mut open = if toggle {
-        !was_open
-    } else {
-        // Popups (this one and those it opened) are on foreground layers; a click anywhere
-        // else closes it. While the pointer is down or a panel paint drag is active, keep the
-        // popover open so a Fill/Stroke proxy drag can finish (#3440).
-        let pointer_down = ctx.input(|i| i.pointer.any_down());
-        let panel_drag = egui::DragAndDrop::payload::<PanelDrag>(ctx).is_some();
-        let click_pos = ctx.input(|i| i.pointer.any_click().then(|| i.pointer.interact_pos()).flatten());
-        let clicked_anchor = click_pos.is_some_and(|pos| resp.rect.contains(pos));
-        let clicked_elsewhere = !pointer_down
-            && !panel_drag
-            && !clicked_anchor
-            && click_pos.is_some_and(|pos| ctx.layer_id_at(pos).is_none_or(|l| l.order != egui::Order::Foreground));
-        was_open && !clicked_elsewhere
+    let mut open = if toggle { !was_open } else { was_open };
+    // Popups (this one and those it opened) are on foreground layers; a press anywhere else closes it. One on
+    // its anchor is for `toggle` to answer. A drag that began in it goes on outside with it open, so a
+    // Fill/Stroke proxy drag can finish (#3440).
+    let last = open && !toggle && egui::DragAndDrop::payload::<PanelDrag>(ctx).is_none() && {
+        let pressed = super::pressed_outside(ctx, resp.rect);
+        pressed.is_some_and(|pos| ctx.layer_id_at(pos).is_none_or(|l| l.order != egui::Order::Foreground))
     };
+    if last {
+        // Drawn once more: the field being typed in gives up the keyboard first, and takes its text.
+        if ctx.text_edit_focused() {
+            ctx.memory_mut(|m| {
+                if let Some(field) = m.focused() {
+                    m.surrender_focus(field);
+                }
+            });
+        }
+        ctx.request_repaint();
+    }
     let inner =
         egui::Popup::menu(resp).id(id).open_bool(&mut open).close_behavior(egui::PopupCloseBehavior::IgnoreClicks).show(content).map(|r| r.inner);
     ctx.data_mut(|d| {
-        if open {
+        if open && !last {
             d.insert_temp(id, frame);
         } else {
             d.remove::<u64>(id);

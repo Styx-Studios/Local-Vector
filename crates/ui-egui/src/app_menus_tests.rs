@@ -83,6 +83,25 @@ fn escape_closes_the_menu_alone() {
     }
 }
 
+/// A drag on the canvas closes the app's own menus as the button goes down, and the keys are the art's again.
+#[test]
+fn a_drag_on_the_canvas_closes_the_menu() {
+    let own: &[Open] = &OPEN[..2];
+    let button = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    for (what, open) in own {
+        let mut window = opened(*open);
+        let at = window.app.canvas_rect.unwrap().center();
+        window.frame(vec![Event::PointerMoved(at), button(at, true)]);
+        assert!(window.app.ui.flyout.is_none() && !window.app.ui.tools_drawer, "{what}");
+        let to = at + egui::vec2(60.0, 40.0);
+        window.frame(vec![Event::PointerMoved(to)]);
+        window.frame(vec![button(to, false)]);
+        window.frame(vec![]);
+        window.press(Key::P, Modifiers::NONE);
+        assert_eq!(window.app.session.tool_id(), "pen", "{what}");
+    }
+}
+
 /// A flag that stayed on with nothing on the screen (the toolbar hidden, the panel closed) doesn't take
 /// the keyboard: nobody could tell why the app went deaf.
 #[test]

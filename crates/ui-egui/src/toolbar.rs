@@ -866,9 +866,9 @@ fn flyout(app: &mut LocalvectorApp, ctx: &egui::Context) {
     }
     if let Some(id) = input.chosen {
         app.select_tool(id);
-    } else if resp.response.clicked_elsewhere() && !ctx.input(|i| i.pointer.interact_pos().is_some_and(|p| anchor.contains(p))) {
-        // A click on the flyout's own tool button (the right-click that opened it, or the end of a
-        // long press) leaves it to that button.
+    } else if crate::widgets::pressed_outside(ctx, resp.response.rect).is_some_and(|p| !anchor.contains(p)) {
+        // A press on the flyout's own tool button (the right press that opened it) leaves it to that
+        // button.
         app.ui.flyout = None;
     }
     let _ = theme::semibold;

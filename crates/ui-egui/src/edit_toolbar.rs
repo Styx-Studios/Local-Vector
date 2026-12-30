@@ -588,9 +588,9 @@ pub(crate) fn drawer(app: &mut LocalvectorApp, ctx: &egui::Context) {
     if let Some(id) = picked {
         app.select_tool(id);
         app.ui.tools_drawer = false;
-    } else if resp.response.clicked_elsewhere() && !pointer.is_some_and(|p| bar.contains(p)) && !egui::Popup::is_id_open(ctx, menu_id()) {
-        // A click in the toolbar (picking a tool, or the ••• button that toggles the drawer) leaves
-        // it open.
+    } else if widgets::pressed_outside(ctx, resp.response.rect).is_some_and(|p| !bar.contains(p)) && !egui::Popup::is_id_open(ctx, menu_id()) {
+        // A press in the toolbar (picking a tool, dragging one, or the ••• button that toggles the
+        // drawer) leaves it open.
         app.ui.tools_drawer = false;
     }
     ghost(ctx, &t);

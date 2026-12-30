@@ -89,6 +89,13 @@ impl<T> std::fmt::Debug for HashOnly<T> {
     }
 }
 
+/// Where a button of the mouse went down in this pass, if that was outside `shown`. What closes on a click
+/// elsewhere closes on this: a drag that starts elsewhere is no click, and it would stay open, keeping the
+/// keys from the art, through the whole drag and after it.
+pub(crate) fn pressed_outside(ctx: &egui::Context, shown: egui::Rect) -> Option<egui::Pos2> {
+    ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten()).filter(|at| !shown.contains(*at))
+}
+
 /// Whether an egui modal covers this window: the card of an update, or the result of a check for one.
 /// Its keys are its own. The app's dialogs are windows, not modals: see [`crate::state::UiState::dialog`].
 pub(crate) fn card_open(ctx: &egui::Context) -> bool {

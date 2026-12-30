@@ -433,6 +433,43 @@ fn a_popover_stays_open_for_a_click_on_its_anchor_or_during_a_panel_drag() {
     assert_eq!(open, [false, true, true]);
 }
 
+/// A drag that starts elsewhere (a selection on the canvas) is no click: the popover closes as the button
+/// goes down, and the field being typed in takes its text. A drag that starts in it leaves it open.
+#[test]
+fn a_press_outside_closes_a_popover_and_its_field_takes_the_text() {
+    let press = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    for inside in [false, true] {
+        let ctx = themed(Default::default());
+        let (toggle, shown) = (std::cell::Cell::new(true), std::cell::Cell::new(false));
+        let (draws, committed) = (std::cell::Cell::new(0), std::cell::Cell::new(false));
+        let space = std::cell::Cell::new(Rect::NOTHING);
+        let mut text = String::from("12");
+        let mut add = |ui: &mut Ui| {
+            let resp = ui.allocate_response(vec2(40.0, 24.0), Sense::hover());
+            let drawn = popover(&resp, toggle.replace(false), |ui| {
+                space.set(ui.allocate_response(vec2(40.0, 24.0), Sense::hover()).rect);
+                let field = ui.text_edit_singleline(&mut text);
+                // The first time the popover only measures itself, and takes no focus.
+                draws.set(draws.get() + 1);
+                if draws.get() == 2 {
+                    field.request_focus();
+                }
+                committed.set(committed.get() || field.lost_focus());
+            });
+            shown.set(drawn.is_some());
+        };
+        for time in [0.0, 0.1, 0.2, 0.25] {
+            frame(&ctx, time, vec![], &mut add);
+        }
+        assert!(shown.get() && ctx.text_edit_focused());
+        let from = if inside { space.get().center() } else { pos2(500.0, 350.0) };
+        frame(&ctx, 0.3, vec![egui::Event::PointerMoved(from), press(from, true)], &mut add);
+        frame(&ctx, 0.4, vec![egui::Event::PointerMoved(pos2(300.0, 300.0))], &mut add);
+        frame(&ctx, 0.5, vec![egui::Event::PointerMoved(pos2(320.0, 320.0))], &mut add);
+        assert_eq!((shown.get(), committed.get()), (inside, !inside), "a drag from inside: {inside}");
+    }
+}
+
 /// #4267: a click on a spinner arrow steps once; an arrow held down steps again and again after a
 /// pause, and letting go of it doesn't step once more.
 #[test]
