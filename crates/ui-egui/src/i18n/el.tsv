@@ -342,6 +342,8 @@ font-technology	Variable	Μεταβλητές
 	Calligraphic	Καλλιγραφικό
 	Can't print these settings: see the Summary	Δεν είναι δυνατή η εκτύπωση με αυτές τις ρυθμίσεις: δείτε τη σύνοψη
 	Cancel	Ακύρωση
+	“{command}” isn't available right now: {reason}	Η εντολή «{command}» δεν είναι διαθέσιμη αυτήν τη στιγμή: {reason}
+	Cancelled	Ακυρώθηκε
 	Cancel Key Object	Ακύρωση βασικού αντικειμένου
 	Canvas Color	Χρώμα καμβά
 	Cap	Άκρο
@@ -3283,6 +3285,11 @@ digits	Malayalam	Μαλαγιάλαμ
 	Restore every preference to its default (applied on OK)	Επαναφορά όλων των προτιμήσεων στις προεπιλογές τους (εφαρμογή με το Εντάξει)
 	Restore Recovered Documents	Επαναφορά ανακτημένων εγγράφων
 	Restored documents open unsaved: save them to keep them.	Τα ανακτημένα έγγραφα ανοίγουν χωρίς να είναι αποθηκευμένα: αποθηκεύστε τα για να τα διατηρήσετε.
+	{name} [Recovered]	{name} [Ανακτήθηκε]
+	{n} days ago	πριν από {n} ημέρες
+	{n} h ago	πριν από {n} ώ.
+	{n} min ago	πριν από {n} λεπτά
+	less than a minute ago	πριν από λιγότερο από ένα λεπτό
 	Restrict printing, editing and other tasks	Περιορισμός εκτύπωσης, επεξεργασίας και άλλων ενεργειών
 	Reverse Front to Back	Αντιστροφή από εμπρός προς τα πίσω
 	Reverse Gradient	Αντιστροφή ντεγκραντέ

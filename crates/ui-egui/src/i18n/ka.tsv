@@ -781,6 +781,8 @@ lighting	Light	სინათლე
 	Offset	წანაცვლება
 	Rotation	შემობრუნება
 	Cancel	გაუქმება
+	“{command}” isn't available right now: {reason}	„{command}“ ახლა ხელმისაწვდომი არ არის: {reason}
+	Cancelled	გაუქმდა
 	Accented Edges…	აქცენტირებული კიდეები…
 	Angled Strokes…	დახრილი შტრიხები…
 	Crosshatch…	ჯვარედინი შტრიხები…
@@ -2351,6 +2353,11 @@ digits	Malayalam	მალაიალამური
 	3 Color Job	3-ფერიანი ბეჭდვა
 	Recover Documents	დოკუმენტების აღდგენა
 	Restored documents open unsaved: save them to keep them.	აღდგენილი დოკუმენტები შეუნახავად იხსნება: შესანარჩუნებლად შეინახეთ ისინი.
+	{name} [Recovered]	{name} [აღდგენილი]
+	{n} days ago	{n} დღის წინ
+	{n} h ago	{n} სთ-ის წინ
+	{n} min ago	{n} წთ-ის წინ
+	less than a minute ago	ერთ წუთზე ნაკლები ხნის წინ
 	Local Vector didn't quit normally last time. These documents had unsaved changes:	Local Vector ბოლოს ნორმალურად არ დახურულა. ამ დოკუმენტებს შეუნახავი ცვლილებები ჰქონდა:
 	Do you want to save the changes you made to “{name}”?	შევინახო „{name}“-ში შეტანილი ცვლილებები?
 	Don't Save	არ შეინახო

@@ -10,11 +10,38 @@ use serde_json::json;
 
 use crate::{LocalvectorApp, menus};
 
-/// Everything the palette lists: (label with its menu path, command id or `tool:<id>`, shortcut).
+/// Commands in no menu that a pick does carry out: the Asset Export ones open their panel
+/// ([`menus::invoke`]), and the others act at once.
+const PICKED_WITHOUT_A_MENU: &[&str] =
+    &["assets.export", "assets.remove", "assets.rename", "assets.settings.set", "importMatches.reset", "plugin.reload", "prefs.reset"];
+
+/// Does a command's parameter text (`{index}`, `{path?, format?}`, `{} → …`) start with one the caller must give?
+fn needs_a_parameter(params: &str) -> bool {
+    let Some(inside) = params.strip_prefix('{') else { return false };
+    let name = inside.trim_start().trim_start_matches(|c: char| c.is_ascii_alphanumeric());
+    name.len() < inside.trim_start().len() && !name.starts_with('?')
+}
+
+/// A command for scripts and agents, which a pick can't carry out: it only answers with data nobody would see
+/// (Document JSON), or it needs a parameter a pick can't give (Activate Document). One in the menus, with a shortcut
+/// or whose name ends in "…" is for people.
+fn for_programs(id: &str, label: &str, params: &str, answers_only: bool) -> bool {
+    if label.ends_with('…') || menus::shortcut_of(id).is_some_and(|s| !s.is_empty()) || PICKED_WITHOUT_A_MENU.contains(&id) {
+        return false;
+    }
+    answers_only || needs_a_parameter(params) || label.ends_with(" Dialog") || label.starts_with("List ")
+}
+
+/// Everything the palette lists: (label with its menu path, command id or `tool:<id>`, shortcut). What the menus have
+/// comes first, in their order, so that the name a menu shows finds that menu's command before one named alike.
 pub fn items() -> Vec<(String, String, String)> {
+    let places = menu_places();
     let mut items = vec![];
     // Aliases kept for older scripts run a command that is listed already.
     for c in localvector_engine::command_specs().iter().filter(|c| !localvector_engine::cmd::is_alias(c.id)) {
+        if c.menu.is_empty() && !places.contains_key(c.id) && for_programs(c.id, c.label, c.params, !c.journal) {
+            continue;
+        }
         let path = c.menu.join(" › ");
         let label = if path.is_empty() { c.label.to_string() } else { format!("{path} › {}", c.label) };
         items.push((label, c.id.to_string(), menus::shortcut_of(c.id).unwrap_or("").to_string()));
@@ -22,13 +49,39 @@ pub fn items() -> Vec<(String, String, String)> {
     // UI Brightness takes the level as a parameter, which a pick cannot give: each level is listed on its own
     // ([`BRIGHTNESS`]).
     for c in menus::UI_COMMANDS.iter().filter(|c| c.0 != "window.brightness") {
+        if !places.contains_key(c.0) && for_programs(c.0, c.1, c.3, c.3.starts_with("{} →")) {
+            continue;
+        }
         items.push((c.1.to_string(), c.0.to_string(), menus::shortcut_of(c.0).unwrap_or("").to_string()));
     }
     items.extend(brightness_levels().map(|(label, id)| (label, id, String::new())));
     for tool in localvector_tools::catalog::all_tools() {
         items.push((tool.label.to_string(), format!("tool:{}", tool.id), crate::shortcut_editor::tool_shortcut(tool.id).unwrap_or("").to_string()));
     }
+    // Stable: what no menu has keeps its order.
+    items.sort_by_key(|(_, id, _)| places.get(id.as_str()).copied().unwrap_or(usize::MAX));
     items
+}
+
+/// The place of each command in the menus, read from the first menu down, whatever parameters its item has.
+fn menu_places() -> std::collections::HashMap<&'static str, usize> {
+    fn walk(items: &[menus::Item], out: &mut std::collections::HashMap<&'static str, usize>) {
+        for item in items {
+            match item {
+                menus::Item::Cmd(_, id, _) => {
+                    let next = out.len();
+                    out.entry(*id).or_insert(next);
+                }
+                menus::Item::Sub(_, children) => walk(children, out),
+                _ => {}
+            }
+        }
+    }
+    let mut out = std::collections::HashMap::new();
+    for (_, items) in menus::menu_tree() {
+        walk(&items, &mut out);
+    }
+    out
 }
 
 /// Where the menus keep each command that takes no parameters: id → menu path.
@@ -196,6 +249,33 @@ mod tests {
         let first = &list[*found.first().expect("query has a result")];
         menus::invoke(&mut app, &first.id.clone(), json!({}));
         assert_ne!(app.session.prefs.use_precise_cursors, before, "first result toggles the preference");
+    }
+
+    /// The name the menu shows finds the menu's command first, and what only a script or an agent can use isn't
+    /// offered. Every command of the menus still is.
+    #[test]
+    fn the_palette_finds_the_menus_names_and_offers_no_commands_for_programs() {
+        let app = LocalvectorApp::new(localvector_engine::Session::new(), crate::Services::default());
+        let list = commands(&app, &egui::Context::default(), Lang::EN);
+        let first = |query: &str| craft_palette::filter(query, &list).first().map(|&i| list[i].id.clone());
+        assert_eq!(first("Export As").as_deref(), Some("file.exportAs"));
+        assert_eq!(first("Export As PNG").as_deref(), Some("file.export.png"));
+        for id in ["document.json", "document.inspect", "document.activate", "ui.paramDialog", "file.recentFiles", "window.workspace.list"] {
+            assert!(list.iter().all(|c| c.id != id), "{id} is for programs");
+        }
+        for id in PICKED_WITHOUT_A_MENU.iter().chain(menu_places().keys().filter(|id| !localvector_engine::cmd::is_alias(id))) {
+            assert!(*id == "window.brightness" || list.iter().any(|c| c.id == *id), "{id} is listed");
+        }
+    }
+
+    #[test]
+    fn a_parameter_text_says_whether_a_pick_can_run_the_command() {
+        for params in ["{index}", "{ids: [id…], to?}", "{path|dataBase64}", "{ name }"] {
+            assert!(needs_a_parameter(params), "{params}");
+        }
+        for params in ["{}", "{} → complete document model", "{path?, format?}", "{…as document.save}", ""] {
+            assert!(!needs_a_parameter(params), "{params}");
+        }
     }
 
     /// The palette lists `select.key` once, as Cancel Key Object (#541): a pick runs it with no id,

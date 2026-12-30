@@ -18,8 +18,8 @@ pub(super) const SPEC: DialogSpec = DialogSpec {
             for c in copies.into_iter().flatten() {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(c["title"].as_str().unwrap_or_default()).color(t.text));
-                    if let Some(at) = c["saved"].as_i64().and_then(|s| u64::try_from(s).ok()) {
-                        ui.label(egui::RichText::new(crate::panels::links::date_label(at.saturating_mul(1000))).color(t.text_dim));
+                    if let (Some(saved), Some(now)) = (c["saved"].as_i64(), localvector_doc::metadata::now_unix()) {
+                        ui.label(egui::RichText::new(crate::recovery::age(saved, now)).color(t.text_dim));
                     }
                 });
             }

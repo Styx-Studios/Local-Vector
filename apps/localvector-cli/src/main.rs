@@ -353,9 +353,15 @@ fn convert(args: &[String]) -> Result<(), Fail> {
             "--" => files.extend(it.by_ref().cloned()),
             "--scale" | "-s" => scale = it.next().and_then(|v| v.parse().ok()).ok_or_else(|| Fail::usage("--scale needs a number"))?,
             "--artboard" | "-a" => artboard = Some(it.next().and_then(|v| v.parse().ok()).ok_or_else(|| Fail::usage("--artboard needs an index"))?),
-            "--range" | "-r" => range = Some(it.next().cloned().ok_or_else(|| Fail::usage("--range needs artboards such as 1-3,5"))?),
+            "--range" | "-r" => {
+                let named = |r: &&String| r.trim().eq_ignore_ascii_case("all") || localvector_doc::range::is_range(r);
+                range = Some(it.next().filter(named).cloned().ok_or_else(|| Fail::usage("--range needs artboards such as 1-3,5"))?);
+            }
             "--outline-text" => outline_text = true,
-            "--decimals" => decimals = Some(it.next().and_then(|v| v.parse::<u64>().ok()).ok_or_else(|| Fail::usage("--decimals needs a number"))?),
+            "--decimals" => {
+                let places = it.next().and_then(|v| v.parse::<u64>().ok()).filter(|n| (1..=7).contains(n));
+                decimals = Some(places.ok_or_else(|| Fail::usage("--decimals needs a number from 1 to 7"))?);
+            }
             "--replace-lossy" => replace_lossy = true,
             "--editing-data" => editing_data = true,
             "--preserve-editing" => preserve_editing = true,
@@ -370,6 +376,9 @@ fn convert(args: &[String]) -> Result<(), Fail> {
     let template = is_template(&output);
     if template && (artboard.is_some() || range.is_some()) {
         return Err(Fail::usage("a .ait template holds every artboard: --artboard and --range don't apply"));
+    }
+    if template && legacy.iter().any(|(option, value)| *option == "aiVersion" && value.trim() == "7") {
+        return Err(Fail::usage("a .ait template is always PDF-compatible: --ai-version 7 doesn't apply"));
     }
     let mut h = Headless::new();
     let opened = if editing_data {

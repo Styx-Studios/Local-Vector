@@ -429,6 +429,8 @@ font-technology	Variable	Biến thiên
 	Can't export “{name}”.	Không thể xuất “{name}”.
 	Can't print these settings: see the Summary	Không thể in các cài đặt này: xem Tóm tắt
 	Cancel	Hủy
+	“{command}” isn't available right now: {reason}	“{command}” hiện không khả dụng: {reason}
+	Cancelled	Đã hủy
 	Cancel Key Object	Hủy đối tượng chính
 	Canvas	Vùng vẽ
 	Canvas Color	Màu vùng vẽ
@@ -3048,6 +3050,11 @@ mark-style	Japanese	Kiểu Nhật
 	Restore every preference to its default (applied on OK)	Khôi phục tất cả tùy chọn về mặc định (áp dụng khi nhấn OK)
 	Restore Recovered Documents	Khôi phục tài liệu đã phục hồi
 	Restored documents open unsaved: save them to keep them.	Tài liệu đã khôi phục mở ở trạng thái chưa lưu: hãy lưu để giữ lại.
+	{name} [Recovered]	{name} [Đã khôi phục]
+	{n} days ago	{n} ngày trước
+	{n} h ago	{n} giờ trước
+	{n} min ago	{n} phút trước
+	less than a minute ago	chưa đầy một phút trước
 	Restrict printing, editing and other tasks	Hạn chế in, chỉnh sửa và các tác vụ khác
 	Reverse Front to Back	Đảo ngược từ trước ra sau
 	Reverse Gradient	Đảo ngược chuyển sắc

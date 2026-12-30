@@ -895,6 +895,8 @@ lighting	Light	Valo
 	Offset	Siirtymä
 	Rotation	Kierto
 	Cancel	Peruuta
+	“{command}” isn't available right now: {reason}	”{command}” ei ole nyt käytettävissä: {reason}
+	Cancelled	Peruutettu
 	Accented Edges…	Korostetut reunat…
 	Angled Strokes…	Vinot vedot…
 	Crosshatch…	Ristiviivoitus…
@@ -2618,6 +2620,11 @@ digits	Malayalam	Malajalam
 	3 Color Job	3 värin työ
 	Recover Documents	Palauta asiakirjat
 	Restored documents open unsaved: save them to keep them.	Palautetut asiakirjat avautuvat tallentamattomina: tallenna ne, jos haluat säilyttää ne.
+	{name} [Recovered]	{name} [Palautettu]
+	{n} days ago	{n} päivää sitten
+	{n} h ago	{n} t sitten
+	{n} min ago	{n} min sitten
+	less than a minute ago	alle minuutti sitten
 	Local Vector didn't quit normally last time. These documents had unsaved changes:	Local Vector ei sulkeutunut normaalisti viime kerralla. Näissä asiakirjoissa oli tallentamattomia muutoksia:
 	Do you want to save the changes you made to “{name}”?	Haluatko tallentaa asiakirjaan ”{name}” tekemäsi muutokset?
 	Don't Save	Älä tallenna

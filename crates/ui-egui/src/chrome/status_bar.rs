@@ -196,12 +196,36 @@ pub(super) fn status_readouts(app: &LocalvectorApp, ui: &mut Ui, t: &Tokens) {
         let more = busy.len() - 1;
         if more > 0 { format!("{label}… (+{more})") } else { format!("{label}…") }
     } else {
-        crate::i18n::msg(&app.ui.status)
+        shown_status(&app.ui.status)
     };
     if !message.is_empty() {
         let rect = egui::Rect::from_min_max(egui::pos2((area.left() + 18.0).min(right), area.top()), egui::pos2(right, area.bottom()));
         status_field(ui, "message", rect, message, egui::FontId::proportional(11.0), t.text);
     }
+}
+
+/// The status line as a person reads it. `ui.status` keeps the engine's words, which agents read: a command that
+/// can't run now is called by its menu name here instead of its id, and a dialog the person cancelled says so.
+fn shown_status(status: &str) -> String {
+    if status == "cancelled" {
+        return tl!("Cancelled").into();
+    }
+    let refused = status.strip_prefix("command `").and_then(|rest| rest.split_once("` is not available right now: "));
+    if let Some((id, reason)) = refused
+        && let Some(label) = command_name(id)
+    {
+        let reason = crate::i18n::msg(reason);
+        let args = [("command", label.as_str()), ("reason", reason.as_str())];
+        return crate::i18n::fmt(tl!("“{command}” isn't available right now: {reason}"), &args);
+    }
+    crate::i18n::msg(status)
+}
+
+/// The name the menus give command `id`, in the UI language.
+fn command_name(id: &str) -> Option<String> {
+    let engine = localvector_engine::command_specs().iter().find(|c| c.id == id).map(|c| c.label);
+    let label = engine.or_else(|| crate::menus::UI_COMMANDS.iter().find(|c| c.0 == id).map(|c| c.1))?;
+    Some(crate::i18n::t_id(id, label).trim_end_matches('…').to_string())
 }
 
 /// A field never grows with its text. Clipping also bounds over-wide glyphs; hover and access

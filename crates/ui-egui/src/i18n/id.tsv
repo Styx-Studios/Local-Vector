@@ -837,6 +837,8 @@ lighting	Light	Cahaya
 	Offset	Ofset
 	Rotation	Rotasi
 	Cancel	Batal
+	“{command}” isn't available right now: {reason}	“{command}” tidak tersedia saat ini: {reason}
+	Cancelled	Dibatalkan
 	Accented Edges…	Tepi beraksen…
 	Angled Strokes…	Sapuan miring…
 	Crosshatch…	Arsiran silang…
@@ -2461,6 +2463,11 @@ digits	Malayalam	Malayalam
 	3 Color Job	Pekerjaan 3 warna
 	Recover Documents	Pulihkan dokumen
 	Restored documents open unsaved: save them to keep them.	Dokumen yang dipulihkan terbuka dalam keadaan belum disimpan: simpan untuk mempertahankannya.
+	{name} [Recovered]	{name} [Dipulihkan]
+	{n} days ago	{n} hari yang lalu
+	{n} h ago	{n} jam yang lalu
+	{n} min ago	{n} mnt yang lalu
+	less than a minute ago	kurang dari satu menit yang lalu
 	Local Vector didn't quit normally last time. These documents had unsaved changes:	Local Vector terakhir kali tidak keluar secara normal. Dokumen berikut memiliki perubahan yang belum disimpan:
 	Do you want to save the changes you made to “{name}”?	Apakah Anda ingin menyimpan perubahan yang Anda buat pada “{name}”?
 	Don't Save	Jangan Simpan

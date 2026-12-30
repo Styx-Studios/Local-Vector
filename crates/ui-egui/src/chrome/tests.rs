@@ -86,6 +86,49 @@ fn status_readout_app() -> (crate::LocalvectorApp, egui::Context) {
     (app, ctx)
 }
 
+/// Ctrl+W with no document and a cancelled dialog say so in words a person knows, in the UI language, without
+/// the command's id. Agents go on reading the engine's words.
+#[test]
+fn the_status_bar_speaks_to_a_person() {
+    let (_, ctx) = status_readout_app();
+    let mut app = crate::LocalvectorApp::new(Session::new(), Default::default());
+    crate::menus::invoke(&mut app, "file.close", json!({}));
+    assert!(app.ui.status.starts_with("command `file.close` is not available"), "{}", app.ui.status);
+    let texts = status_readout_frame(&mut app, &ctx, 2200.0);
+    let line = status_text(&texts, "“Close”");
+    assert!(line.text.contains("isn't available right now: ") && !line.text.contains("file.close"), "{line:?}");
+    app.ui.status = "cancelled".into();
+    status_text(&status_readout_frame(&mut app, &ctx, 2200.0), "Cancelled");
+    crate::i18n::set_current(crate::i18n::Lang::from_code("pt-br").unwrap());
+    let cancelled = status_readout_frame(&mut app, &ctx, 2200.0);
+    app.ui.status = "command `file.close` is not available right now: no active document".into();
+    let closed = status_readout_frame(&mut app, &ctx, 2200.0);
+    crate::i18n::set_current(crate::i18n::Lang::EN);
+    status_text(&cancelled, "Cancelado");
+    let line = status_text(&closed, "“Fechar”");
+    assert!(line.text.ends_with("nenhum documento ativo"), "{line:?}");
+}
+
+/// A recovered document's tab carries its mark in the UI language; a document merely named so keeps its name.
+#[test]
+fn the_mark_of_a_recovered_document_is_in_the_ui_language() {
+    let (mut app, _) = status_readout_app();
+    let title = |app: &crate::LocalvectorApp| super::shown_title(app.session.active().unwrap());
+    let name = |app: &mut crate::LocalvectorApp, title: &str, recovered: bool| {
+        let st = app.session.doc_mut().unwrap();
+        Arc::make_mut(&mut st.doc).title = title.into();
+        st.recovered = recovered;
+    };
+    name(&mut app, "Poster", true);
+    assert_eq!(title(&app), "Poster [Recovered]");
+    crate::i18n::set_current(crate::i18n::Lang::from_code("pt-br").unwrap());
+    let recovered = title(&app);
+    name(&mut app, "Mine [Recovered]", false);
+    let named = title(&app);
+    crate::i18n::set_current(crate::i18n::Lang::EN);
+    assert_eq!((recovered.as_str(), named.as_str()), ("Poster [Recuperado]", "Mine [Recovered]"));
+}
+
 /// Draw the production readouts and observe the cached measurement object across frames.
 fn status_width_cache_frame(app: &crate::LocalvectorApp, ctx: &egui::Context, width: f32, ppp: f32) -> Arc<StatusReadoutWidths> {
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 300.0));
@@ -1502,6 +1545,32 @@ fn cmd_f6_goes_to_the_next_document_and_cmd_shift_f6_to_the_previous_one() {
     press_f6(&mut one, egui::Modifiers::COMMAND);
     press_f6(&mut one, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT);
     assert_eq!(one.session.active_index(), Some(0));
+}
+
+/// Ctrl+Tab and Ctrl+Shift+Tab switch the document's tabs too, once per press however long the key is held,
+/// and leave the panels, which Tab alone hides.
+#[test]
+fn ctrl_tab_and_ctrl_shift_tab_switch_the_tabs() {
+    let mut app = crate::LocalvectorApp::new(Session::new(), Default::default());
+    for name in ["A", "B", "C"] {
+        app.run("file.new", json!({"width": 100, "height": 100, "name": name})).unwrap();
+    }
+    let ctx = egui::Context::default();
+    let tab = |app: &mut crate::LocalvectorApp, shift: bool, held: usize| {
+        // Control itself: Command on Windows and Linux, a key of its own on macOS.
+        let modifiers = egui::Modifiers { ctrl: true, shift, command: !cfg!(target_os = "macos"), ..egui::Modifiers::NONE };
+        let press = |pressed| egui::Event::Key { key: egui::Key::Tab, physical_key: None, pressed, repeat: false, modifiers };
+        for event in std::iter::repeat_n(press(true), held).chain([press(false)]) {
+            let input = egui::RawInput { events: vec![event], modifiers, ..Default::default() };
+            ctx.run_ui(input, |ui| crate::shortcuts::handle(app, ui.ctx())).textures_delta.clear();
+        }
+        app.session.active_index()
+    };
+    let shown = (app.ui.dock, app.ui.toolbar, app.ui.control_bar);
+    assert_eq!((tab(&mut app, false, 1), tab(&mut app, false, 1)), (Some(0), Some(1)), "to the right, from the last to the first");
+    assert_eq!((tab(&mut app, true, 1), tab(&mut app, true, 1)), (Some(0), Some(2)), "to the left, from the first to the last");
+    assert_eq!(tab(&mut app, false, 5), Some(0), "held, it goes to the next one alone");
+    assert_eq!((app.ui.dock, app.ui.toolbar, app.ui.control_bar), shown, "Tab's own command did not run");
 }
 
 /// With the Artboard tool, Cmd+F6 and Cmd+Shift+F6 switch documents as a click on a tab does: the

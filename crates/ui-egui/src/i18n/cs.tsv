@@ -914,6 +914,8 @@ lighting	Light	Světlo
 	Offset	Odsazení
 	Rotation	Otočení
 	Cancel	Zrušit
+	“{command}” isn't available right now: {reason}	„{command}“ nyní není k dispozici: {reason}
+	Cancelled	Zrušeno
 	Accented Edges…	Zdůrazněné okraje…
 	Angled Strokes…	Šikmé tahy…
 	Crosshatch…	Křížové šrafování…
@@ -2674,6 +2676,11 @@ digits	Malayalam	Malajálamské
 	3 Color Job	Zakázka se 3 barvami
 	Recover Documents	Obnovit dokumenty
 	Restored documents open unsaved: save them to keep them.	Obnovené dokumenty se otevřou neuložené: pokud je chcete zachovat, uložte je.
+	{name} [Recovered]	{name} [Obnoveno]
+	{n} days ago	před {n} dny
+	{n} h ago	před {n} h
+	{n} min ago	před {n} min
+	less than a minute ago	před méně než minutou
 	Local Vector didn't quit normally last time. These documents had unsaved changes:	Local Vector se minule neukončil normálně. Tyto dokumenty měly neuložené změny:
 	Do you want to save the changes you made to “{name}”?	Chcete uložit změny provedené v dokumentu „{name}“?
 	Don't Save	Neukládat

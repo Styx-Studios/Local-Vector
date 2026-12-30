@@ -333,6 +333,10 @@ pub fn handle(app: &mut LocalvectorApp, ctx: &egui::Context) {
     if ctx.input(|i| i.key_pressed(Key::Tab)) {
         ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
     }
+    if (app.session.tool_wants_text() || !busy) && !composing && tab_switches_documents(app, ctx) {
+        crate::ime::controls_without_editor(app, ctx);
+        return;
+    }
     // While the Type tool edits text, a character typed with AltGr runs no command chord.
     if app.session.tool_wants_text() {
         ctx.input_mut(drop_typing_presses);
@@ -382,6 +386,33 @@ fn remember_escape_pair(ctx: &egui::Context, key: Key, escape_pair: Option<bool>
         let now = ctx.input(|i| i.time);
         ctx.data_mut(|d| d.insert_temp(escape_pair_id(), now));
     }
+}
+
+/// Ctrl+Tab goes to the next document and Ctrl+Shift+Tab to the previous one, beside the commands' own
+/// shortcuts (Cmd+F6), once per press. The Control key on macOS too, where Cmd+Tab is the system's. A command
+/// the person gave one of those keys keeps it. → whether one of them switched.
+fn tab_switches_documents(app: &mut LocalvectorApp, ctx: &egui::Context) -> bool {
+    if ctx.input(|i| runs_a_command(i, Key::Tab, false)) {
+        return false;
+    }
+    let mut forward = None;
+    ctx.input_mut(|i| {
+        i.events.retain(|e| match e {
+            egui::Event::Key { key: Key::Tab, pressed: true, repeat, modifiers, .. } if modifiers.ctrl && !modifiers.alt && !modifiers.mac_cmd => {
+                if !repeat {
+                    forward = Some(!modifiers.shift);
+                }
+                false
+            }
+            _ => true,
+        });
+    });
+    let Some(forward) = forward else { return false };
+    let id = if forward { "window.nextDocument" } else { "window.previousDocument" };
+    if crate::menus::enabled(app, id) {
+        crate::menus::invoke(app, id, json!({}));
+    }
+    true
 }
 
 /// The commands a held shortcut goes on running, each a small step that the next one takes further. The

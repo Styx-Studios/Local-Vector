@@ -853,6 +853,8 @@ lighting	Light	Światło
 	Offset	Odsunięcie
 	Rotation	Obrót
 	Cancel	Anuluj
+	“{command}” isn't available right now: {reason}	Polecenie „{command}” jest teraz niedostępne: {reason}
+	Cancelled	Anulowano
 	Accented Edges…	Akcentowane krawędzie…
 	Angled Strokes…	Ukośne pociągnięcia…
 	Crosshatch…	Kreskowanie krzyżowe…
@@ -2583,6 +2585,11 @@ digits	Malayalam	Malajalam
 	3 Color Job	Praca 3-kolorowa
 	Recover Documents	Odzyskaj dokumenty
 	Restored documents open unsaved: save them to keep them.	Odzyskane dokumenty otwierają się jako niezapisane: zapisz je, aby je zachować.
+	{name} [Recovered]	{name} [Odzyskany]
+	{n} days ago	{n} dni temu
+	{n} h ago	{n} godz. temu
+	{n} min ago	{n} min temu
+	less than a minute ago	mniej niż minutę temu
 	Local Vector didn't quit normally last time. These documents had unsaved changes:	Ostatnio Local Vector nie zakończył pracy prawidłowo. Te dokumenty miały niezapisane zmiany:
 	Do you want to save the changes you made to “{name}”?	Czy zapisać zmiany wprowadzone w „{name}”?
 	Don't Save	Nie zapisuj

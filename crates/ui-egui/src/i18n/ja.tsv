@@ -1059,6 +1059,8 @@ digits	Malayalam	マラヤーラム数字
 	CMYK colours print with their own values; off, they go through the colour settings too.	CMYK カラーは元の値のままプリントされます。オフにすると、カラー設定も経由します。
 	Can't print these settings: see the Summary	この設定ではプリントできません。「サマリー」を確認してください
 	Cancel	キャンセル
+	“{command}” isn't available right now: {reason}	「{command}」は現在使用できません: {reason}
+	Cancelled	キャンセルしました
 	Cancel Key Object	キーオブジェクトを解除
 	Canvas Color	カンバスカラー
 	Cap:	線端:
@@ -2747,6 +2749,11 @@ mark-style	Japanese	日本式
 	Restore Recovered Documents	復帰したドキュメントを復元
 	Restore every preference to its default (applied on OK)	すべての環境設定を初期値に戻す (OK で適用)
 	Restored documents open unsaved: save them to keep them.	復元したドキュメントは未保存の状態で開きます。保存して残してください。
+	{name} [Recovered]	{name} [復元]
+	{n} days ago	{n} 日前
+	{n} h ago	{n} 時間前
+	{n} min ago	{n} 分前
+	less than a minute ago	1 分以内
 	Restrict printing, editing and other tasks	印刷、編集などの操作を制限
 	Reverse Gradient	グラデーションを反転
 	Reverse Order	逆順

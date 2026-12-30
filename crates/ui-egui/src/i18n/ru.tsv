@@ -365,6 +365,8 @@ font-technology	Variable	Вариативные
 	Calligraphic	Каллиграфическая
 	Can't print these settings: see the Summary	Невозможно напечатать с этими параметрами: см. сводку
 	Cancel	Отмена
+	“{command}” isn't available right now: {reason}	Команда «{command}» сейчас недоступна: {reason}
+	Cancelled	Отменено
 	Cancel Key Object	Отменить ключевой объект
 	Canvas Color	Цвет холста
 	Cap	Окончание
@@ -2766,6 +2768,11 @@ digits	Malayalam	Малаялам
 	Restore every preference to its default (applied on OK)	Восстановить все настройки по умолчанию (применяется при нажатии ОК)
 	Restore Recovered Documents	Восстановить восстановленные документы
 	Restored documents open unsaved: save them to keep them.	Восстановленные документы открываются несохранёнными: сохраните их, чтобы оставить.
+	{name} [Recovered]	{name} [Восстановлен]
+	{n} days ago	{n} дн. назад
+	{n} h ago	{n} ч назад
+	{n} min ago	{n} мин назад
+	less than a minute ago	меньше минуты назад
 	Restrict printing, editing and other tasks	Ограничить печать, редактирование и другие задачи
 	Reverse Front to Back	Обратный порядок спереди назад
 	Reverse Gradient	Обратить градиент

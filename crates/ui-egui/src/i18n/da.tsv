@@ -837,6 +837,8 @@ lighting	Light	Lys
 	Offset	Forskydning
 	Rotation	Rotation
 	Cancel	Annullér
+	“{command}” isn't available right now: {reason}	»{command}« er ikke tilgængelig lige nu: {reason}
+	Cancelled	Annulleret
 	Accented Edges…	Fremhævede kanter…
 	Angled Strokes…	Vinklede strøg…
 	Crosshatch…	Krydsskravering…
@@ -2461,6 +2463,11 @@ digits	Malayalam	Malayalam
 	3 Color Job	3-farvejob
 	Recover Documents	Gendan dokumenter
 	Restored documents open unsaved: save them to keep them.	Gendannede dokumenter åbnes uden at være gemt: gem dem for at beholde dem.
+	{name} [Recovered]	{name} [Gendannet]
+	{n} days ago	for {n} dage siden
+	{n} h ago	for {n} t. siden
+	{n} min ago	for {n} min. siden
+	less than a minute ago	for under et minut siden
 	Local Vector didn't quit normally last time. These documents had unsaved changes:	Local Vector blev ikke lukket normalt sidst. Disse dokumenter havde ugemte ændringer:
 	Do you want to save the changes you made to “{name}”?	Vil du gemme de ændringer, du har foretaget i »{name}«?
 	Don't Save	Gem ikke

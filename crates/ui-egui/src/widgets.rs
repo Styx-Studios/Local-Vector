@@ -25,8 +25,8 @@ pub use blend::{
     TransparencyEdit, angle_dial, blend_dropdown, blend_param, blend_param_dropdown, blend_separator_before, opacity_blend, reference_point,
 };
 pub use buttons::{
-    SPLIT_ARROW, flat_button, flat_button_fit, icon_button, icon_button_enabled, menu_item, menu_item_name, paint_icon_button, primary_button,
-    primary_button_enabled, secondary_button, split_button, split_button_named, toggle_icon,
+    SPLIT_ARROW, flat_button, flat_button_fit, flat_button_pair, icon_button, icon_button_enabled, menu_item, menu_item_name, paint_icon_button,
+    primary_button, primary_button_enabled, secondary_button, split_button, split_button_named, toggle_icon,
 };
 pub(crate) use buttons::{icon_button_info, primary_button_width, secondary_button_width};
 #[cfg(test)]
@@ -607,6 +607,26 @@ mod combo_keyboard_tests {
 #[cfg(test)]
 mod button_tests {
     use super::*;
+
+    /// Two buttons share the row while their labels fit; a longer language puts one under the other, whole.
+    #[test]
+    fn a_pair_of_buttons_never_cuts_a_label() {
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        let raw = egui::RawInput::default();
+        let mut out = ctx.run_ui(raw, |ui| {
+            ui.set_width(290.0);
+            let short = flat_button_pair(ui, &["Document Setup", "Edit Artboards"]);
+            assert_eq!(short[0].rect.top(), short[1].rect.top());
+            assert!(short[0].rect.right() < short[1].rect.left());
+            let long = flat_button_pair(ui, &["Configuração do Documento", "Editar Mesas de Trabalho"]);
+            assert!(long[0].rect.bottom() <= long[1].rect.top(), "{:?} {:?}", long[0].rect, long[1].rect);
+            let width = |label: &str| ui.painter().layout_no_wrap(label.into(), egui::FontId::proportional(12.5), egui::Color32::WHITE).size().x;
+            assert!(width("Configuração do Documento") > (290.0 - 6.0) / 2.0 - 4.0, "it did not fit half the row");
+            assert!(width("Configuração do Documento") < long[0].rect.width());
+        });
+        out.textures_delta.clear();
+    }
 
     /// [`flat_button_fit`] preserves minimum width for short labels and expands for long ones.
     #[test]

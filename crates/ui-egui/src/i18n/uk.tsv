@@ -361,6 +361,8 @@ font-technology	Variable	Варіативні
 	Calligraphic	Каліграфічна
 	Can't print these settings: see the Summary	Неможливо надрукувати такі параметри: див.
 	Cancel	Скасувати
+	“{command}” isn't available right now: {reason}	Команда «{command}» зараз недоступна: {reason}
+	Cancelled	Скасовано
 	Cancel Key Object	Скасувати ключовий об’єкт
 	Canvas Color	Колір полотна
 	Cap	Закінчення
@@ -2763,6 +2765,11 @@ digits	Malayalam	Малаялам
 	Restore every preference to its default (applied on OK)	Відновити всі параметри за промовчанням (застосовується при натисканні ОК)
 	Restore Recovered Documents	Відновити відновлені документи
 	Restored documents open unsaved: save them to keep them.	Відновлені документи відкриваються незбереженими: збережіть їх, щоб залишити.
+	{name} [Recovered]	{name} [Відновлено]
+	{n} days ago	{n} дн. тому
+	{n} h ago	{n} год тому
+	{n} min ago	{n} хв тому
+	less than a minute ago	менше хвилини тому
 	Restrict printing, editing and other tasks	Обмежити друк, редагування та інші завдання
 	Reverse Front to Back	Зворотний порядок спереду назад
 	Reverse Gradient	Змінити напрям градієнта

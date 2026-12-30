@@ -354,6 +354,8 @@ font-technology	Variable	Променливи
 	Calligraphic	Калиграфски
 	Can't print these settings: see the Summary	Тези настройки не могат да бъдат отпечатани: вижте обобщението
 	Cancel	Отказ
+	“{command}” isn't available right now: {reason}	„{command}“ не е налична в момента: {reason}
+	Cancelled	Отказано
 	Cancel Key Object	Отмяна на основен обект
 	Canvas Color	Цвят на платното
 	Cap	Капачка
@@ -2667,6 +2669,11 @@ digits	Malayalam	Малаялам
 	Restore every preference to its default (applied on OK)	Възстановяване на всички настройки по подразбиране (прилага се при ОПК)
 	Restore Recovered Documents	Възстановяване на възстановените документи
 	Restored documents open unsaved: save them to keep them.	Възстановените документи се отварят незаписани: запазете ги, за да ги съхраните.
+	{name} [Recovered]	{name} [Възстановен]
+	{n} days ago	преди {n} дни
+	{n} h ago	преди {n} ч
+	{n} min ago	преди {n} мин
+	less than a minute ago	преди по-малко от минута
 	Restrict printing, editing and other tasks	Ограничаване на печата, редактирането и други задачи
 	Reverse Front to Back	Обръщане от преден към заден
 	Reverse Gradient	Обръщане на градиент

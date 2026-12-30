@@ -6,6 +6,29 @@ use localvector_engine::Session;
 
 use super::*;
 
+/// The panels of the default column keep their whole names in Portuguese, whose "Propriedades" is longer.
+#[test]
+fn the_default_column_has_room_for_its_tabs_in_portuguese() {
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    crate::theme::apply(&ctx, crate::theme::Brightness::Dark);
+    let lang = crate::i18n::Lang::from_code("pt-br").unwrap();
+    let mut wanted = 0.0;
+    ctx.run_ui(egui::RawInput::default(), |ui| {
+        let style = dock_style(ui);
+        let name = |name: &str| {
+            let text = crate::i18n::tr(lang, name).to_string();
+            // What the dock adds to a name: 12 pt at each side.
+            ui.painter().layout_no_wrap(text, style.font.clone(), style.text).size().x + 24.0
+        };
+        // The panel menu's button and the bar that drags the group.
+        wanted = name("Properties") + name("Layers") + name("Libraries") + 28.0 + style.drag_bar_width;
+    })
+    .textures_delta
+    .clear();
+    assert!(wanted <= COLUMN_WIDTH, "{wanted} in {COLUMN_WIDTH}");
+}
+
 const SCREEN: Rect = Rect::from_min_max(Pos2::ZERO, pos2(1600.0, 1000.0));
 
 struct Harness {

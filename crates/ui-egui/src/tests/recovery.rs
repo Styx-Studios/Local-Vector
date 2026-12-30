@@ -82,6 +82,22 @@ fn copies_are_written_in_the_background_and_go_on_save() {
     assert_eq!(copies(&store), 0);
 }
 
+/// The dialog tells how long ago each copy was saved: a time in UTC is hours off for most people.
+#[test]
+fn the_copies_are_listed_by_their_age() {
+    let now = 1_767_000_000;
+    let ages = [0, 59, 60, 59 * 60 + 59, 3600, 47 * 3600, 48 * 3600, 10 * 86_400].map(|s| recovery::age(now - s, now));
+    let expected =
+        ["less than a minute ago", "less than a minute ago", "1 min ago", "59 min ago", "1 h ago", "47 h ago", "2 days ago", "10 days ago"];
+    assert_eq!(ages, expected);
+    assert_eq!(recovery::age(now + 500, now), "less than a minute ago", "a clock that went back");
+    let mut app = LocalvectorApp::new(Session::new(), Services::default());
+    let saved = localvector_doc::metadata::now_unix().unwrap() - 2 * 3600;
+    app.ui.dialog = Some(crate::state::Dialog::new(recovery::KIND, json!({"copies": [{"file": "x", "title": "Poster", "saved": saved}]})));
+    let text = super::labels::painted_text(&mut app, |app, ui| dialogs::show(app, ui.ctx()));
+    assert!(text.contains("Poster") && text.contains("2 h ago") && !text.contains("UTC"), "{text}");
+}
+
 #[test]
 fn launching_after_a_crash_offers_the_copies() {
     let store = Arc::new(MemoryStore::default());

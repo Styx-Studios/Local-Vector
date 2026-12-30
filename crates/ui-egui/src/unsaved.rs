@@ -66,7 +66,7 @@ pub fn any_dirty(app: &LocalvectorApp) -> bool {
 fn ask(app: &mut LocalvectorApp, i: usize, then: &str) -> Result<Value, String> {
     app.session.set_active(i);
     let doc = &app.session.documents()[i];
-    let (name, uid) = (doc.title(), doc.uid);
+    let (name, uid) = (crate::chrome::shown_title(doc), doc.uid);
     app.ui.dialog = Some(Dialog::new(KIND, json!({ "index": i, "uid": uid, "name": name, "then": then })));
     Ok(json!({ "pending": KIND }))
 }

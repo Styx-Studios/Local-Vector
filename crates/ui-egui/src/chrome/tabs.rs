@@ -1,5 +1,14 @@
 use super::{LocalvectorApp, Sense, Stroke, Tokens, Ui, icons, json, theme, vec2, widgets, zoom_label};
 
+/// The document's title as people read it: the mark on one restored by Data Recovery is in the UI language.
+pub(crate) fn shown_title(d: &localvector_engine::DocState) -> String {
+    let title = d.title();
+    match title.strip_suffix(" [Recovered]").filter(|_| d.recovered) {
+        Some(name) => crate::i18n::fmt(tl!("{name} [Recovered]"), &[("name", name)]),
+        None => title,
+    }
+}
+
 /// A document tab's title: "Name* @ 66.67 % (RGB/Preview)", or while an opacity mask is edited
 /// "Name* @ 66.67 % (<Opacity Mask>/Opacity Mask)".
 pub(super) fn tab_title(d: &localvector_engine::DocState, zoom: f64, outline: bool, display_print_size: bool) -> String {
@@ -9,7 +18,7 @@ pub(super) fn tab_title(d: &localvector_engine::DocState, zoom: f64, outline: bo
         let color = if d.doc.color_mode == localvector_doc::ColorMode::Cmyk { "CMYK" } else { "RGB" };
         format!("{color}/{}", if outline { tl!("Outline") } else { tl!("Preview") })
     };
-    format!("{}{} @ {} ({mode})", d.title(), if d.is_dirty() { "*" } else { "" }, zoom_label(zoom, display_print_size).replace('%', " %"))
+    format!("{}{} @ {} ({mode})", shown_title(d), if d.is_dirty() { "*" } else { "" }, zoom_label(zoom, display_print_size).replace('%', " %"))
 }
 
 /// The title of open document `i`'s tab, with its own view's zoom and Outline or Preview.

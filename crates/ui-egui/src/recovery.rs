@@ -52,6 +52,19 @@ pub fn frame(app: &mut LocalvectorApp, now: f64) -> Option<f64> {
     Some(next.min(app.recovery.beat + recovery::HEARTBEAT_EVERY - now).max(1.0))
 }
 
+/// How long ago a copy was `saved`, for a person to tell the copies apart (both times in Unix seconds). An age
+/// reads the same in every time zone; a clock that went back reads as just now.
+pub(crate) fn age(saved: i64, now: i64) -> String {
+    let minutes = now.saturating_sub(saved).max(0) / 60;
+    let (template, n) = match minutes {
+        0 => return tl!("less than a minute ago").into(),
+        1..60 => (tl!("{n} min ago"), minutes),
+        60..2880 => (tl!("{n} h ago"), minutes / 60),
+        _ => (tl!("{n} days ago"), minutes / 1440),
+    };
+    crate::i18n::fmt(template, &[("n", &n.to_string())])
+}
+
 /// Ask about the copies a crash left behind, if any (the Recover Documents dialog). → whether it
 /// asked.
 pub fn offer(app: &mut LocalvectorApp) -> bool {

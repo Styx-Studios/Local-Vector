@@ -167,15 +167,13 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
     // Lock and Isolate Group are left out while their commands are off (in isolation mode, while
     // an opacity mask is edited).
     actions.retain(|(_, id)| !matches!(*id, "object.lock" | "object.isolate") || crate::menus::enabled(app, id));
-    let w = (ui.available_width() - 6.0) / 2.0;
     for pair in actions.chunks(2) {
-        ui.horizontal(|ui| {
-            for (label, id) in pair {
-                if widgets::flat_button(ui, label, w).clicked() {
-                    crate::menus::invoke(app, id, json!({}));
-                }
+        let labels: Vec<&str> = pair.iter().map(|(label, _)| *label).collect();
+        for (button, (_, id)) in widgets::flat_button_pair(ui, &labels).iter().zip(pair) {
+            if button.clicked() {
+                crate::menus::invoke(app, id, json!({}));
             }
-        });
+        }
     }
     global_edit_row(app, ui);
 }
@@ -709,18 +707,15 @@ fn document_sections(app: &mut LocalvectorApp, ui: &mut Ui) {
             app.run("document.setUnits", json!({"units": labels[i]})).ok();
         }
     });
-    let w = (ui.available_width() - 6.0) / 2.0;
-    ui.horizontal(|ui| {
-        if widgets::flat_button(ui, tl!("Document Setup"), w)
-            .on_hover_text(crate::shell::with_shortcut(tl!("Document Setup"), "file.documentSetup"))
-            .clicked()
-        {
+    let mut buttons = widgets::flat_button_pair(ui, &[tl!("Document Setup"), tl!("Edit Artboards")]).into_iter();
+    if let (Some(setup), Some(artboards)) = (buttons.next(), buttons.next()) {
+        if setup.on_hover_text(crate::shell::with_shortcut(tl!("Document Setup"), "file.documentSetup")).clicked() {
             app.run("file.documentSetup", json!({})).ok();
         }
-        if widgets::flat_button(ui, tl!("Edit Artboards"), w).clicked() {
+        if artboards.clicked() {
             app.select_tool("artboard");
         }
-    });
+    }
     let artboards = app.session.active().map_or(0, |d| d.doc.artboards.len());
     if artboards > 1 {
         rearrange_button(app, ui, artboards, w);
@@ -777,15 +772,15 @@ fn document_sections(app: &mut LocalvectorApp, ui: &mut Ui) {
     }
     divider(ui);
     section_header(ui, tl!("Quick Actions"));
-    let w = (ui.available_width() - 6.0) / 2.0;
-    ui.horizontal(|ui| {
-        if widgets::flat_button(ui, tl!("Document Setup"), w).clicked() {
+    let mut buttons = widgets::flat_button_pair(ui, &[tl!("Document Setup"), tl!("Settings")]).into_iter();
+    if let (Some(setup), Some(settings)) = (buttons.next(), buttons.next()) {
+        if setup.clicked() {
             app.run("file.documentSetup", json!({})).ok();
         }
-        if widgets::flat_button(ui, tl!("Settings"), w).on_hover_text(crate::shell::settings_tip()).clicked() {
+        if settings.on_hover_text(crate::shell::settings_tip()).clicked() {
             app.run("edit.preferences", json!({})).ok();
         }
-    });
+    }
 }
 
 pub fn transform_section(app: &mut LocalvectorApp, ui: &mut Ui) {

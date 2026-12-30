@@ -329,6 +329,8 @@ font-technology	Variable	可變
 	Calligraphic	書法
 	Can't print these settings: see the Summary	無法列印這些設定：請見摘要
 	Cancel	取消
+	“{command}” isn't available right now: {reason}	「{command}」目前無法使用：{reason}
+	Cancelled	已取消
 	Cancel Key Object	取消關鍵物件
 	Canvas Color	畫布顏色
 	Cap	端點
@@ -3618,6 +3620,11 @@ digits	Malayalam	馬來亞拉姆數字
 	Restore every preference to its default (applied on OK)	將所有偏好設定還原為預設值 (按下確定後套用)
 	Restore Recovered Documents	還原找回的文件
 	Restored documents open unsaved: save them to keep them.	還原的文件會以未儲存狀態開啟：請儲存以保留。
+	{name} [Recovered]	{name} [已找回]
+	{n} days ago	{n} 天前
+	{n} h ago	{n} 小時前
+	{n} min ago	{n} 分鐘前
+	less than a minute ago	不到一分鐘前
 	Restrict printing, editing and other tasks	限制列印、編輯及其他操作
 	Reverse Front to Back	反轉前後順序
 	Reverse Gradient	反轉漸層

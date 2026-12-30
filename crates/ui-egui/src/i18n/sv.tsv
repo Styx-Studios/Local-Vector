@@ -356,6 +356,8 @@ font-technology	Variable	Variabla
 	Calligraphic	Kalligrafisk
 	Can't print these settings: see the Summary	Det går inte att skriva ut med de här inställningarna: se Sammanfattning
 	Cancel	Avbryt
+	“{command}” isn't available right now: {reason}	”{command}” är inte tillgängligt just nu: {reason}
+	Cancelled	Avbrutet
 	Cancel Key Object	Avbryt nyckelobjekt
 	Canvas Color	Arbetsytans färg
 	Cap	Ände
@@ -2673,6 +2675,11 @@ digits	Malayalam	Malayalam
 	Restore every preference to its default (applied on OK)	Återställ alla inställningar till standard (verkställs vid OK)
 	Restore Recovered Documents	Återställ återskapade dokument
 	Restored documents open unsaved: save them to keep them.	Återställda dokument öppnas osparade: spara dem för att behålla dem.
+	{name} [Recovered]	{name} [Återställt]
+	{n} days ago	för {n} dagar sedan
+	{n} h ago	för {n} h sedan
+	{n} min ago	för {n} min sedan
+	less than a minute ago	för mindre än en minut sedan
 	Restrict printing, editing and other tasks	Begränsa utskrift, redigering och andra åtgärder
 	Reverse Front to Back	Vänd ordningen fram och bak
 	Reverse Gradient	Vänd gradient

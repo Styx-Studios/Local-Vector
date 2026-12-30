@@ -351,6 +351,8 @@ font-technology	Variable	Değişken
 	Calligraphic	Kaligrafi
 	Can't print these settings: see the Summary	Bu ayarlar yazdırılamıyor: Özet'e bakın
 	Cancel	İptal
+	“{command}” isn't available right now: {reason}	“{command}” şu anda kullanılamıyor: {reason}
+	Cancelled	İptal edildi
 	Cancel Key Object	Anahtar Nesneyi İptal Et
 	Canvas Color	Kanvas Rengi
 	Cap	Kap
@@ -2544,6 +2546,11 @@ digits	Malayalam	Malayalam
 	Restore every preference to its default (applied on OK)	Her tercihi varsayılana geri yükleyin (Tamam'a uygulanır)
 	Restore Recovered Documents	Kurtarılan Belgeleri Geri Yükle
 	Restored documents open unsaved: save them to keep them.	Geri yüklenen belgeler kaydedilmeden açılır: saklamak için kaydedin.
+	{name} [Recovered]	{name} [Kurtarıldı]
+	{n} days ago	{n} gün önce
+	{n} h ago	{n} sa önce
+	{n} min ago	{n} dk önce
+	less than a minute ago	bir dakikadan az önce
 	Restrict printing, editing and other tasks	Yazdırmayı, düzenlemeyi ve diğer görevleri kısıtlayın
 	Reverse Front to Back	Önden Arkaya Ters Çevir
 	Reverse Gradient	Ters Degrade

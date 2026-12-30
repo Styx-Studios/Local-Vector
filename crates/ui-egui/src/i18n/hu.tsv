@@ -514,6 +514,8 @@ font-technology	Variable	Változó
 	Can't export “{name}”.	Nem exportálható: „{name}”.
 	Can't print these settings: see the Summary	Ezekkel a beállításokkal nem lehet nyomtatni: lásd az Összegzést
 	Cancel	Mégse
+	“{command}” isn't available right now: {reason}	„{command}” jelenleg nem érhető el: {reason}
+	Cancelled	Megszakítva
 	Cancel Key Object	Kulcsobjektum megszüntetése
 	Canvas	Vászon
 	Canvas Color	Vászon színe
@@ -3287,6 +3289,11 @@ mark-style	Japanese	Japán
 	Restore every preference to its default (applied on OK)	Minden beállítás visszaállítása az alapértékre (az OK gombbal lép életbe)
 	Restore Recovered Documents	Helyreállított dokumentumok visszaállítása
 	Restored documents open unsaved: save them to keep them.	A visszaállított dokumentumok mentetlenül nyílnak meg: mentsd őket, ha meg akarod tartani.
+	{name} [Recovered]	{name} [Helyreállítva]
+	{n} days ago	{n} napja
+	{n} h ago	{n} órája
+	{n} min ago	{n} perce
+	less than a minute ago	kevesebb mint egy perce
 	Restrict printing, editing and other tasks	Nyomtatás, szerkesztés és más műveletek korlátozása
 	Restricted Colors	Korlátozott színek
 	Reverse Front to Back	Sorrend megfordítása

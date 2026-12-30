@@ -851,6 +851,8 @@ lighting	Light	Licht
 	Offset	Offset
 	Rotation	Rotatie
 	Cancel	Annuleren
+	“{command}” isn't available right now: {reason}	„{command}” is nu niet beschikbaar: {reason}
+	Cancelled	Geannuleerd
 	Accented Edges…	Geaccentueerde randen…
 	Angled Strokes…	Schuine streken…
 	Crosshatch…	Kruisarcering…
@@ -2475,6 +2477,11 @@ digits	Malayalam	Malayalam
 	3 Color Job	Opdracht in 3 kleuren
 	Recover Documents	Documenten herstellen
 	Restored documents open unsaved: save them to keep them.	Herstelde documenten worden onopgeslagen geopend: sla ze op om ze te bewaren.
+	{name} [Recovered]	{name} [Hersteld]
+	{n} days ago	{n} dagen geleden
+	{n} h ago	{n} uur geleden
+	{n} min ago	{n} min geleden
+	less than a minute ago	minder dan een minuut geleden
 	Local Vector didn't quit normally last time. These documents had unsaved changes:	Local Vector is de vorige keer niet normaal afgesloten. Deze documenten hadden niet-opgeslagen wijzigingen:
 	Do you want to save the changes you made to “{name}”?	Wil je de wijzigingen die je in „{name}” hebt aangebracht, opslaan?
 	Don't Save	Niet opslaan

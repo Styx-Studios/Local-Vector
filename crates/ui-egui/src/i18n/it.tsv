@@ -367,6 +367,8 @@ font-technology	Variable	Variabili
 	Calligraphic	Calligrafico
 	Can't print these settings: see the Summary	Impossibile stampare con queste impostazioni: vedi il Riepilogo
 	Cancel	Annulla
+	“{command}” isn't available right now: {reason}	“{command}” non è disponibile in questo momento: {reason}
+	Cancelled	Annullato
 	Cancel Key Object	Annulla oggetto chiave
 	Canvas Color	Colore area di disegno
 	Cap	Estremità
@@ -2771,6 +2773,11 @@ digits	Malayalam	Malayalam
 	Restore every preference to its default (applied on OK)	Ripristina tutte le preferenze ai valori predefiniti (applicato con OK)
 	Restore Recovered Documents	Ripristina documenti recuperati
 	Restored documents open unsaved: save them to keep them.	I documenti ripristinati si aprono senza essere salvati: salvali per conservarli.
+	{name} [Recovered]	{name} [Recuperato]
+	{n} days ago	{n} giorni fa
+	{n} h ago	{n} h fa
+	{n} min ago	{n} min fa
+	less than a minute ago	meno di un minuto fa
 	Restrict printing, editing and other tasks	Limita la stampa, la modifica e altre operazioni
 	Reverse Front to Back	Inverti davanti/dietro
 	Reverse Gradient	Inverti sfumatura

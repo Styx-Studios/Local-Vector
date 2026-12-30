@@ -567,6 +567,8 @@
 	Can't print these settings: see the Summary	No es poden imprimir aquests paràmetres: consulta el resum
 	Can't save “{name}”.	No es pot desar “{name}”.
 	Cancel	Cancel·la
+	“{command}” isn't available right now: {reason}	“{command}” no està disponible ara mateix: {reason}
+	Cancelled	Cancel·lat
 	Cancel Export	Cancel·la l’exportació
 	Cancel Key Object	Cancel·la l’objecte clau
 	Cancel Pattern Editing	Cancel·la l’edició del motiu
@@ -3392,6 +3394,11 @@ digits	Malayalam	Malaiàlam
 	Restore every preference to its default (applied on OK)	Restaura cada preferència al seu valor predeterminat (s’aplica en prémer D’acord)
 	Restore Recovered Documents	Restaura els documents recuperats
 	Restored documents open unsaved: save them to keep them.	Els documents restaurats s’obren sense desar: desa’ls per conservar-los.
+	{name} [Recovered]	{name} [Recuperat]
+	{n} days ago	fa {n} dies
+	{n} h ago	fa {n} h
+	{n} min ago	fa {n} min
+	less than a minute ago	fa menys d’un minut
 	Restrict printing, editing and other tasks	Restringeix la impressió, l’edició i altres tasques
 	Restricted Colors	Colors restringits
 @plural	Result: {n}|Results: {n}	Resultat: {n}|Resultats: {n}

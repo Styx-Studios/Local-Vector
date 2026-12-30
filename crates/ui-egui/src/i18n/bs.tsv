@@ -897,6 +897,8 @@ lighting	Light	Svjetlo
 	Offset	Pomak
 	Rotation	Rotacija
 	Cancel	Otkaži
+	“{command}” isn't available right now: {reason}	„{command}” trenutno nije dostupno: {reason}
+	Cancelled	Otkazano
 	Accented Edges…	Naglašene ivice…
 	Angled Strokes…	Ukošeni potezi…
 	Crosshatch…	Unakrsno šrafiranje…
@@ -2643,6 +2645,11 @@ digits	Malayalam	Malajalam
 	3 Color Job	Posao s 3 boje
 	Recover Documents	Oporavi dokumente
 	Restored documents open unsaved: save them to keep them.	Vraćeni dokumenti otvaraju se nesačuvani: sačuvajte ih da ih zadržite.
+	{name} [Recovered]	{name} [Oporavljeno]
+	{n} days ago	prije {n} dana
+	{n} h ago	prije {n} h
+	{n} min ago	prije {n} min
+	less than a minute ago	prije manje od minute
 	Local Vector didn't quit normally last time. These documents had unsaved changes:	Local Vector se prošli put nije normalno zatvorio. Ovi dokumenti su imali nesačuvane promjene:
 	Do you want to save the changes you made to “{name}”?	Želite li sačuvati promjene koje ste napravili u „{name}”?
 	Don't Save	Nemoj sačuvati
