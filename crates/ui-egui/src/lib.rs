@@ -23,6 +23,7 @@ macro_rules! tl {
 
 pub mod addons;
 mod answer_keys;
+mod app_menus;
 pub mod background;
 mod brand;
 pub mod canvas;

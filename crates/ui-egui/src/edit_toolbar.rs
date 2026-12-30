@@ -484,6 +484,7 @@ pub(crate) fn drawer(app: &mut LocalvectorApp, ctx: &egui::Context) {
     let mut new_toolbar = false;
     let mut advanced = None;
     let mut show_toggle = None;
+    crate::app_menus::drawn(ctx, crate::app_menus::Menu::Drawer);
     let resp = egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(pos2(x, y)).show(ctx, |ui| {
         crate::toolbar::flyout_frame(&t, removing).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
             let width = WIDTH.min(screen.width() - 2.0 * GAP - 16.0).max(160.0);

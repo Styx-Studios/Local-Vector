@@ -375,6 +375,7 @@ pub(crate) fn row_popup(app: &mut LocalvectorApp, ctx: &egui::Context, panel: Re
     let y = at.unwrap_or(panel.top()) - 14.0;
     let label = crate::state::all_panels().find(|(p, _)| *p == id).map_or(id.as_str(), |(_, l)| l).to_string();
     let tall = (screen.height() * 0.6).max(200.0);
+    crate::app_menus::drawn(ctx, crate::app_menus::Menu::RowPanel);
     egui::Area::new(area_id).order(egui::Order::Foreground).fixed_pos(pos2(x, y)).constrain(true).show(ctx, |ui| {
         egui::Frame::popup(ui.style()).inner_margin(egui::Margin::ZERO).show(ui, |ui| {
             ui.set_width(POPUP_W);
@@ -489,11 +490,7 @@ fn delete_key(app: &mut LocalvectorApp, ui: &mut Ui) {
     super::set_row_keys(&ctx, ROW_KEYS, keys);
     let node = first_subject(app);
     let sel = current_sel(app, &ctx, node.as_ref());
-    if keys
-        && sel.editable()
-        && ctx.memory(|m| m.focused().is_none())
-        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Delete) || i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace))
-    {
+    if keys && sel.editable() && ctx.memory(|m| m.focused().is_none()) && super::delete_pressed(app, &ctx) {
         delete_selected(app, ui, node.as_ref(), sel);
     }
 }

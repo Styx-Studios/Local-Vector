@@ -216,6 +216,14 @@ pub fn handle(app: &mut LocalvectorApp, ctx: &egui::Context) {
         }
         return;
     }
+    if app.ui.about && crate::answer_keys::take_press(ctx, Key::Escape) {
+        app.ui.about = false;
+    }
+    // Under About, a file dialog or the window of an export, which answers its own Escape.
+    if crate::panel_docking::modal_open(app, ctx) {
+        crate::ime::controls_without_editor(app, ctx);
+        return;
+    }
     if app.ui.screen_mode == 3 {
         crate::ime::controls_without_editor(app, ctx);
         presentation_keys(app, ctx, escape_pair);
@@ -225,9 +233,12 @@ pub fn handle(app: &mut LocalvectorApp, ctx: &egui::Context) {
     let escape_ended_gesture = crate::canvas::ruler_origin_dragging(ctx) || crate::tools_float::escape_cancelled_move(ctx);
     let escape_held_by_drag = crate::canvas::dragging(ctx) || escape_ended_gesture;
     let typing = ctx.egui_wants_keyboard_input();
-    // Escape closes Edit Toolbar's drawer first (egui drops a drag from it on Escape already).
-    if app.ui.tools_drawer && !typing && !escape_held_by_drag && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-        app.ui.tools_drawer = false;
+    // A menu, a list or a popover opened with the mouse has the keyboard without the focus: its keys are
+    // not the art's, and Escape closes it alone.
+    if !typing && !escape_held_by_drag && crate::app_menus::keeps_the_keys(app, ctx) {
+        crate::app_menus::close_on_escape(app, ctx);
+        crate::ime::controls_without_editor(app, ctx);
+        return;
     }
     let view = app.view_info();
     // While an IME composes, Enter and Escape are its own (confirm / cancel).
@@ -278,8 +289,6 @@ pub fn handle(app: &mut LocalvectorApp, ctx: &egui::Context) {
                     let _ = app.run("object.exitIsolation", json!({}));
                 } else if app.session.active().is_some_and(|d| d.global_edit.is_some()) {
                     let _ = app.run("select.globalEdit", json!({}));
-                } else if app.ui.flyout.is_some() {
-                    app.ui.flyout = None;
                 } else if escape_pair.is_some_and(|second| escape_resets_rotation(app, ctx, second)) {
                     // Escape pressed twice resets a rotated view (with the Rotate View tool, once).
                     let _ = app.run("view.rotateReset", json!({}));

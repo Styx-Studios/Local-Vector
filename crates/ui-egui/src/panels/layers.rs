@@ -362,11 +362,7 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
     let pressed_outside = ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !list_rect.contains(p)));
     let focus = super::has_row_keys(ui.ctx(), ROW_KEYS) && !pressed_outside;
     super::set_row_keys(ui.ctx(), ROW_KEYS, focus);
-    if focus
-        && !view.rows.is_empty()
-        && ui.ctx().memory(|m| m.focused().is_none())
-        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Delete) || i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace))
-    {
+    if focus && !view.rows.is_empty() && ui.ctx().memory(|m| m.focused().is_none()) && super::delete_pressed(app, ui.ctx()) {
         out.actions.push(("layer.delete".into(), json!({})));
     }
     bottom_bar(app, ui, &view, &doc, &mut out.actions);

@@ -512,6 +512,13 @@ pub(crate) fn rows_take_delete(ctx: &egui::Context) -> bool {
     has_row_keys(ctx, layers::ROW_KEYS) || has_row_keys(ctx, appearance::ROW_KEYS)
 }
 
+/// Whether Delete or Backspace went down for the panel's rows: a held one removes them once, and none
+/// under a dialog or a menu. Takes it.
+fn delete_pressed(app: &LocalvectorApp, ctx: &egui::Context) -> bool {
+    use crate::answer_keys::take_press;
+    crate::app_menus::document_hears(app, ctx) && (take_press(ctx, egui::Key::Delete) || take_press(ctx, egui::Key::Backspace))
+}
+
 /// [`crate::i18n::label_or_name`] in the UI language.
 pub(crate) fn label_or_name(s: &str, built_in: bool) -> &str {
     crate::i18n::label_or_name(crate::i18n::current(), s, built_in)

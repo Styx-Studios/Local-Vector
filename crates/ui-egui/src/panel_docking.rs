@@ -1283,6 +1283,10 @@ impl craft_ui::docking::DockContent<String> for PanelContent<'_> {
         if field_had_keyboard {
             keep_field_ending_keys(ui);
         }
+        if floating {
+            // The keys this window leaves over run in the main one, which must know of a list open here.
+            crate::app_menus::window_drawn(ui.ctx());
+        }
     }
 
     fn logical_label(&self, id: &String) -> String {

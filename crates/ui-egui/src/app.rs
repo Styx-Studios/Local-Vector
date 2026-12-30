@@ -516,6 +516,7 @@ impl LocalvectorApp {
         plugin_runs::show(self, &ctx);
         trace_runs::show(self, &ctx);
         palette::show(self, &ctx);
+        crate::app_menus::window_drawn(&ctx);
         if self.custom_titlebar {
             titlebar::resize_zones(ui);
         }

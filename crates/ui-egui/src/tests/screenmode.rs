@@ -186,6 +186,7 @@ fn drawer_and_isolation_take_escape_before_full_screen() {
         let ctx = egui::Context::default();
         let mut app = in_screen_mode(&ctx, mode);
         app.ui.tools_drawer = true;
+        frame(&mut app, &ctx, vec![]);
         frame(&mut app, &ctx, escape());
         assert!(!app.ui.tools_drawer);
         assert_eq!(app.ui.screen_mode, mode, "drawer");
@@ -536,7 +537,9 @@ fn a_tool_flyout_takes_escape_before_full_screen() {
     for mode in [1, 2] {
         let ctx = egui::Context::default();
         let mut app = in_screen_mode(&ctx, mode);
-        app.ui.flyout = Some(0);
+        start_escape_action(&mut app, &ctx, "flyout");
+        frame(&mut app, &ctx, vec![]);
+        assert!(app.ui.flyout.is_some(), "on the screen");
         frame(&mut app, &ctx, escape());
         assert!(app.ui.flyout.is_none());
         assert_eq!(app.ui.screen_mode, mode, "flyout in mode {mode}");
