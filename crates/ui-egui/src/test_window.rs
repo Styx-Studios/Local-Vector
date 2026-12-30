@@ -22,6 +22,9 @@ pub(crate) struct Window {
 
 const SCREEN: egui::Vec2 = egui::vec2(1200.0, 800.0);
 
+/// What Windows gives a minimized window that has no frame of the system.
+const MINIMIZED: egui::Vec2 = egui::vec2(160.0, 28.0);
+
 /// The releases of the keys `events` press: without them egui takes the next press of the same key for
 /// the repeat of a held one.
 pub(crate) fn let_go(events: &[Event]) -> Vec<Event> {
@@ -75,8 +78,8 @@ impl Window {
     }
 
     /// A frame of `raw` → what it asks of the window.
-    fn frame_of(&mut self, mut raw: egui::RawInput) -> Vec<egui::ViewportCommand> {
-        raw.screen_rect = Some(egui::Rect::from_min_size(Pos2::ZERO, SCREEN));
+    pub(crate) fn frame_of(&mut self, mut raw: egui::RawInput) -> Vec<egui::ViewportCommand> {
+        raw.screen_rect = Some(egui::Rect::from_min_size(Pos2::ZERO, if self.minimized { MINIMIZED } else { SCREEN }));
         raw.viewports.entry(egui::ViewportId::ROOT).or_default().minimized = Some(self.minimized);
         self.app.raw_input_hook(&self.ctx, &mut raw);
         let app = &mut self.app;

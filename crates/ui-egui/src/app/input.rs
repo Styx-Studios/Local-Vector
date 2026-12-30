@@ -179,6 +179,12 @@ impl LocalvectorApp {
         // Both hosts call this hook once per host iteration, before deciding whether a UI pass
         // follows; it is the iteration boundary, not a UI-phase marker.
         self.begin_host_iteration();
+        // Windows gives a minimized window without a frame the size of an old taskbar button. A pass drawn then
+        // (a close asked for from the taskbar) is laid out in the window's own size, the last one egui saw: the
+        // dock refuses to draw in less than the bars take, and the panels' own windows would close without it.
+        if raw.viewports.get(&raw.viewport_id).is_some_and(|v| v.minimized == Some(true)) {
+            raw.screen_rect = None;
+        }
         // The observer lives on the context so it also settles a harness that consumes raw input
         // without calling `LocalvectorApp::ui`.
         self.install_injected_settle_hook(ctx);

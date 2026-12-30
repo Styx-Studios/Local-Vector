@@ -939,6 +939,35 @@ fn the_close_of_a_minimized_window_asks_at_once() {
     assert_eq!((dialog(&window), window.app.ui.status.as_str(), window.minimized), (None, "quit", true));
 }
 
+/// A close from the taskbar draws the minimized window, to which Windows gives next to no size: the panels stay
+/// where they were, and the status bar says nothing of the dock's.
+#[test]
+fn the_close_of_a_minimized_window_leaves_the_panels_as_they_were() {
+    let mut window = Window::new();
+    let place = |window: &Window| {
+        let ui = &window.app.ui;
+        let kept = json!([ui.docking, ui.docking_hidden, crate::panel_docking::layout_of(ui)]);
+        (kept, window.app.canvas_rect)
+    };
+    let (before, status) = (place(&window), window.app.ui.status.clone());
+    window.minimized = true;
+    window.frame(vec![]);
+    let mut raw = egui::RawInput::default();
+    raw.viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+    // The close, and the passes after it, in the taskbar for as long as the system leaves it there.
+    window.frame_of(raw);
+    for _ in 0..3 {
+        window.minimized = true;
+        window.frame(vec![]);
+        assert_eq!(place(&window), before);
+        assert_eq!(window.app.ui.status, status);
+    }
+    assert_eq!(dialog(&window), Some(crate::unsaved::KIND));
+    window.minimized = false;
+    window.frame(vec![]);
+    assert_eq!((place(&window), &window.app.ui.status), (before, &status));
+}
+
 #[test]
 fn a_close_puts_open_menus_aside() {
     let mut window = Window::new();
