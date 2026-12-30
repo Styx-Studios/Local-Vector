@@ -297,6 +297,64 @@ fn a_key_held_in_another_window_does_not_answer_the_question_it_opens() {
     assert!(pass(vec![key(Key::Enter, true)], true, true));
 }
 
+/// Only Enter accepts what nobody has read: an Escape or a Space right after the window has the keyboard back
+/// was pressed by the person, who would have to press it again.
+#[test]
+fn escape_and_space_answer_at_once_in_a_window_that_comes_back() {
+    let ctx = Context::default();
+    let mut pass = |events: Vec<Event>, focused: bool| {
+        let mut heard = (false, 0);
+        let mut out = ctx.run_ui(egui::RawInput { events, focused, ..Default::default() }, |ui| {
+            begin_pass(ui.ctx(), false, false);
+            let turn = asking(ui.ctx(), Id::unique("place"), Id::unique("question"));
+            let typed = ui.input(|i| i.events.iter().filter(|e| matches!(e, Event::Text(_))).count());
+            heard = (escape(ui.ctx(), turn), typed);
+        });
+        out.textures_delta.clear();
+        heard
+    };
+    pass(vec![], false);
+    pass(vec![], false);
+    assert_eq!(pass(vec![Event::WindowFocused(true), key(Key::Space, true), Event::Text(" ".into())], true), (false, 1), "Space");
+    assert_eq!(pass(vec![key(Key::Space, false), key(Key::Escape, true)], true), (true, 0), "Escape");
+}
+
+/// After a system dialog: a Space in a field or in the art's text is written, and an Escape still down from
+/// closing that dialog doesn't cancel the one under it.
+#[test]
+fn a_space_after_a_system_dialog_is_written_and_a_held_escape_is_not_an_answer() {
+    for type_tool in [false, true] {
+        let ctx = Context::default();
+        let mut text = String::new();
+        let mut events_left = 0;
+        let mut pass = |events: Vec<Event>, closed: bool| {
+            let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+                begin_pass(ui.ctx(), closed, type_tool);
+                events_left = ui.input(|i| i.events.len());
+                if !type_tool {
+                    ui.text_edit_singleline(&mut text).request_focus();
+                }
+            });
+            out.textures_delta.clear();
+        };
+        pass(vec![], false);
+        pass(vec![], false);
+        pass(vec![], true);
+        pass(vec![Event::WindowFocused(true), key(Key::Space, true), Event::Text(" ".into())], false);
+        assert_eq!(events_left, 3, "the art's text: {type_tool}");
+        assert_eq!(text, if type_tool { "" } else { " " });
+    }
+
+    let (mut window, _) = window("art.svg");
+    window.frame(vec![Event::WindowFocused(false)]);
+    window.app.run("file.saveAs", json!({})).unwrap();
+    window.frame(vec![Event::WindowFocused(true)]);
+    hold(&mut window, Key::Escape, 20);
+    assert_eq!(asks(&window.app), Some("svgOptions"));
+    press_again(&mut window, Key::Escape);
+    assert_eq!(asks(&window.app), None);
+}
+
 /// A held Space writes spaces where text is written, and clicks a button once.
 #[test]
 fn the_repeats_of_space_go_with_what_they_type() {

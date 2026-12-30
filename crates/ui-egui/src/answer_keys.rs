@@ -28,6 +28,15 @@ const LEFT_DOWN: f64 = 1.2;
 /// The keys that answer.
 const KEYS: [Key; 3] = [Key::Enter, Key::Space, Key::Escape];
 
+/// Those that close a system dialog as they go down, and are still down when it is gone: a held Escape would
+/// go on to cancel the dialog under it. Space clicks a button there as it goes up, so a Space that comes next
+/// was really pressed, and most often to write.
+const CLOSE_A_DIALOG: &[Key] = &[Key::Enter, Key::Escape];
+
+/// The one that opens a question from another window, and would accept it here. An Escape accepts nothing, and
+/// Space clicks nothing: the question took the focus from the buttons.
+const OPENS_FROM_AWAY: &[Key] = &[Key::Enter];
+
 /// A key that may still be down from a system dialog or from another window.
 #[derive(Clone, Copy)]
 struct Left {
@@ -46,15 +55,19 @@ struct Left {
 struct Held([Option<Left>; KEYS.len()]);
 
 impl Held {
-    /// The keyboard went to a window that may give it back with a key down.
-    fn told(now: f64) -> Self {
-        Self([Some(Left { down_at: now, returning: true, just_told: true }); KEYS.len()])
+    /// The keyboard went to a window that may give it back with one of `keys` down.
+    fn tell(&mut self, keys: &[Key], now: f64) {
+        for (left, key) in self.0.iter_mut().zip(KEYS) {
+            if keys.contains(&key) {
+                *left = Some(Left { down_at: now, returning: true, just_told: true });
+            }
+        }
     }
 
     /// A pass starts at `now`: a dialog closed since the last one, or the one before is long gone.
     fn starts(&mut self, closed: bool, now: f64) {
         if closed {
-            *self = Self::told(now);
+            self.tell(CLOSE_A_DIALOG, now);
             return;
         }
         for left in &mut self.0 {
@@ -236,7 +249,7 @@ pub(crate) fn asking(ctx: &Context, place: Id, question: Id) -> Turn {
     // The window that has the keyboard is another one (a floating panel's): it comes here with the
     // question, and with the key that asked it still down.
     if let Some(now) = away {
-        ctx.data_mut(|d| d.insert_temp(held_id(), Held::told(now)));
+        ctx.data_mut(|d| d.get_temp_mut_or_default::<Held>(held_id()).tell(OPENS_FROM_AWAY, now));
     }
     Turn::New
 }
