@@ -117,6 +117,7 @@ impl LocalvectorApp {
             custom_titlebar: false,
             last_window_title: String::new(),
             palette_box: craft_palette::Palette::default(),
+            palette_query: String::new(),
             fullscreen_for_mode: false,
             graphics_adapter: None,
             place: Default::default(),

@@ -207,6 +207,8 @@ pub struct LocalvectorApp {
     pub(crate) last_window_title: String,
     /// The suite's command palette (`craft-palette`); `ui.palette_open` is its open flag for the rest of the app.
     pub(crate) palette_box: craft_palette::Palette,
+    /// What is typed in its box, which the order of its list depends on.
+    pub(crate) palette_query: String,
     /// Whether a screen mode put the window full screen (`chrome::sync_fullscreen`), so Normal
     /// Screen Mode takes it back out, and leaves a window the user made full screen as it is.
     pub(crate) fullscreen_for_mode: bool,

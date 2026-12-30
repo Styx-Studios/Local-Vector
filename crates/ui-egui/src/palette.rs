@@ -174,12 +174,44 @@ pub(crate) fn commands(app: &LocalvectorApp, ctx: &egui::Context, lang: crate::i
         .collect()
 }
 
+/// Whether `query` is the whole `name`, as the box compares them (case, accents and punctuation ignored).
+fn is_the_name(query: &str, name: &str) -> bool {
+    let finds = |query: &str, name: &str| !craft_palette::filter(query, &[Command::new("", name, "")]).is_empty();
+    finds(query, name) && finds(name, query)
+}
+
+/// Puts `list` in the order that the box, which keeps it among equal matches, is to show for `query`: the commands
+/// with that very name, wherever they are kept, then what can run now, then the order of [`items`]. With no query
+/// the order stays.
+fn best_first(list: &mut Vec<Command>, query: &str) {
+    if query.trim().is_empty() {
+        return;
+    }
+    let found: std::collections::HashSet<usize> = craft_palette::filter(query, list).into_iter().collect();
+    let mut ranked: Vec<_> = std::mem::take(list)
+        .into_iter()
+        .enumerate()
+        .map(|(at, command)| ((!(found.contains(&at) && is_the_name(query, &command.label)), !command.enabled), command))
+        .collect();
+    ranked.sort_by_key(|(rank, _)| *rank);
+    list.extend(ranked.into_iter().map(|(_, command)| command));
+}
+
+/// The text of the palette's box, when it changed in this pass: the box doesn't give it, and says it to screen readers.
+fn typed_now(ctx: &egui::Context, placeholder: &str) -> Option<String> {
+    ctx.output(|o| {
+        let boxes = o.events.iter().rev().map(egui::output::OutputEvent::widget_info).filter(|info| info.hint_text.as_deref() == Some(placeholder));
+        boxes.filter_map(|info| info.current_text_value.clone()).next()
+    })
+}
+
 /// The palette, when open: runs what the user picked.
 pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
     // `ui.palette_open` is the flag the menus, the shortcuts and the control channel set; the box follows it.
     if app.ui.palette_open != app.palette_box.is_open() {
         if app.ui.palette_open {
             app.palette_box.open();
+            app.palette_query.clear();
         } else {
             app.palette_box.close();
         }
@@ -187,12 +219,17 @@ pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
     if !app.ui.palette_open {
         return;
     }
-    let list = commands(app, ctx, crate::i18n::current());
+    let mut list = commands(app, ctx, crate::i18n::current());
+    best_first(&mut list, &app.palette_query);
     let labels = Labels { placeholder: tl!("Search commands and tools…"), empty: tl!("No matching commands") };
     // Enter runs the first match: not the one that opened the box.
     let id = egui::Id::unique("palette-asked");
     crate::answer_keys::asking(ctx, id, id);
     let ran = app.palette_box.show(ctx, &labels, &list);
+    if let Some(query) = typed_now(ctx, labels.placeholder) {
+        // For the next pass, which is the one that draws the matches of a changed query.
+        app.palette_query = query;
+    }
     app.ui.palette_open = app.palette_box.is_open();
     let Some(id) = ran else { return };
     if let Some(tool) = id.strip_prefix("tool:") {
@@ -251,13 +288,113 @@ mod tests {
         assert_ne!(app.session.prefs.use_precise_cursors, before, "first result toggles the preference");
     }
 
+    /// The ids the box shows for `query`, best first.
+    fn found(app: &LocalvectorApp, lang: Lang, query: &str) -> Vec<String> {
+        let mut list = commands(app, &egui::Context::default(), lang);
+        best_first(&mut list, query);
+        craft_palette::filter(query, &list).into_iter().map(|i| list[i].id.clone()).collect()
+    }
+
+    /// The names people type whole, those of the usage script among them: each finds its command first, in a menu or
+    /// not, and whether or not it can run.
+    #[test]
+    fn a_whole_name_finds_its_command_first() {
+        let names = [
+            ("Unite", "Unir", "object.pathfinder.unite"),
+            ("Minus Front", "Menos Frente", "object.pathfinder.minusFront"),
+            ("Intersect", "Interseção", "object.pathfinder.intersect"),
+            ("Horizontal Align Left", "Alinhar à Esquerda Horizontalmente", "align.horizontalLeft"),
+            ("Vertical Distribute Center", "Distribuir Verticalmente pelo Centro", "align.distributeVerticalCenter"),
+            ("Duplicate", "Duplicar", "edit.duplicate"),
+            ("Export As PNG", "Exportar Como PNG", "file.export.png"),
+            ("Save as PDF", "Salvar como PDF", "file.export.pdf"),
+            ("clear", "limpar", "edit.clear"),
+            ("export as", "exportar como", "file.exportAs"),
+            ("rotate", "girar", "object.rotate"),
+        ];
+        // Two commands of the same name in Portuguese: Object › Path › Join and Clean Up…, which can run when the
+        // other can't or come first in the menus. The one asked for is the next.
+        let namesakes = [("Unir", "path.join"), ("limpar", "object.path.cleanUp")];
+        let pt = Lang::from_code("pt-br").unwrap();
+        let mut app = LocalvectorApp::new(localvector_engine::Session::new(), crate::Services::default());
+        let mut wrong = vec![];
+        for state in ["no document", "two objects selected", "nothing selected"] {
+            match state {
+                "two objects selected" => {
+                    app.run("file.new", json!({"width": 200, "height": 200})).unwrap();
+                    for x in [10, 40] {
+                        app.run("shape.rectangle", json!({"x": x, "y": 10, "width": 50, "height": 20})).unwrap();
+                    }
+                    app.run("select.all", json!({})).unwrap();
+                }
+                "nothing selected" => drop(app.run("select.set", json!({"ids": []})).unwrap()),
+                _ => {}
+            }
+            for (en, br, id) in names {
+                for (lang, query) in [(Lang::EN, en), (pt, br)] {
+                    let found = found(&app, lang, query);
+                    let mut best = found.iter().map(String::as_str).peekable();
+                    best.next_if(|first| namesakes.contains(&(query, first)));
+                    if best.next() != Some(id) {
+                        wrong.push(format!("{state}, {query}: {:?}", &found[..found.len().min(4)]));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The whole name first, then what can run, then the list's own order, which an empty box shows.
+    #[test]
+    fn the_whole_name_comes_before_what_can_run_and_that_before_the_rest() {
+        let command = |id: &str, label: &str, enabled: bool| Command { enabled, ..Command::new(id, label, "") };
+        let list = [
+            command("off", "Clear Slices", false),
+            command("on", "Clear Guides", true),
+            command("later", "Clear History", true),
+            command("name", "Cléar…", false),
+            command("inside", "Now Clear", true),
+        ];
+        for (query, expected) in [
+            ("clear", ["name", "on", "later", "off", "inside"]),
+            ("cl", ["on", "later", "off", "name", "inside"]),
+            (" ", ["off", "on", "later", "name", "inside"]),
+        ] {
+            let mut list = list.to_vec();
+            best_first(&mut list, query);
+            let found: Vec<&str> = craft_palette::filter(query, &list).into_iter().map(|i| list[i].id.as_str()).collect();
+            assert_eq!(found, expected, "{query:?}");
+        }
+    }
+
+    /// Typed in the window, with Enter: the query the box holds is the one the order is for.
+    #[test]
+    fn duplicate_typed_in_the_box_duplicates() {
+        let mut window = crate::test_window::Window::new();
+        let count = |window: &crate::test_window::Window| window.app.session.active().unwrap().doc.selectable_art().len();
+        for (copies, query) in [(2, "Duplicate"), (3, "duplicate")] {
+            window.app.ui.palette_open = true;
+            window.frame(vec![]);
+            window.frame(vec![]);
+            for letter in query.chars() {
+                window.frame(vec![egui::Event::Text(letter.to_string())]);
+            }
+            window.press(egui::Key::Enter, egui::Modifiers::NONE);
+            assert_eq!((count(&window), window.app.ui.palette_open), (copies, false), "{}", window.app.ui.status);
+        }
+        // Another opening starts from an empty box, and from the menus' order.
+        window.app.ui.palette_open = true;
+        window.frame(vec![]);
+        assert_eq!(window.app.palette_query, "");
+    }
+
     /// The name the menu shows finds the menu's command first, and what only a script or an agent can use isn't
     /// offered. Every command of the menus still is.
     #[test]
     fn the_palette_finds_the_menus_names_and_offers_no_commands_for_programs() {
         let app = LocalvectorApp::new(localvector_engine::Session::new(), crate::Services::default());
         let list = commands(&app, &egui::Context::default(), Lang::EN);
-        let first = |query: &str| craft_palette::filter(query, &list).first().map(|&i| list[i].id.clone());
+        let first = |query: &str| found(&app, Lang::EN, query).into_iter().next();
         assert_eq!(first("Export As").as_deref(), Some("file.exportAs"));
         assert_eq!(first("Export As PNG").as_deref(), Some("file.export.png"));
         for id in ["document.json", "document.inspect", "document.activate", "ui.paramDialog", "file.recentFiles", "window.workspace.list"] {
