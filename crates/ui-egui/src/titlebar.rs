@@ -175,7 +175,7 @@ fn buttons(app: &mut LocalvectorApp, ui: &mut Ui, bar: Rect, place: Place) {
             Caption::Maximize => tl!("Maximize"),
             Caption::Close => tl!("Close"),
         };
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
         if resp.on_hover_text(tip).clicked() {
             clicked = Some(c);
         }
@@ -408,7 +408,8 @@ mod tests {
     /// system's title bar would, and take no keyboard focus from it.
     #[test]
     fn the_window_buttons_work_over_a_dialog() {
-        let open: [(&str, fn(&mut crate::test_window::Window)); 2] = [
+        type Opens = fn(&mut crate::test_window::Window);
+        let open: [(&str, Opens); 2] = [
             ("a dialog", |w| w.app.ui.dialog = Some(crate::state::Dialog::new("newDocument", serde_json::json!({})))),
             ("the card of an update", |w| w.offer()),
         ];

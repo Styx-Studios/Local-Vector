@@ -1561,7 +1561,7 @@ fn ctrl_tab_and_ctrl_shift_tab_switch_the_tabs() {
         let modifiers = egui::Modifiers { ctrl: true, shift, command: !cfg!(target_os = "macos"), ..egui::Modifiers::NONE };
         let press = |pressed| egui::Event::Key { key: egui::Key::Tab, physical_key: None, pressed, repeat: false, modifiers };
         for event in std::iter::repeat_n(press(true), held).chain([press(false)]) {
-            let input = egui::RawInput { events: vec![event], modifiers, ..Default::default() };
+            let input = egui::RawInput { events: vec![event], ..Default::default() };
             ctx.run_ui(input, |ui| crate::shortcuts::handle(app, ui.ctx())).textures_delta.clear();
         }
         app.session.active_index()

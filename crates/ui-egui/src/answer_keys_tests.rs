@@ -224,7 +224,7 @@ fn enter_or_space_on_a_menu_item_opens_its_dialog_and_does_not_confirm_it() {
 #[test]
 fn enter_on_a_focused_button_is_only_its_click() {
     let ctx = Context::default();
-    let mut pass = |events: Vec<Event>, focus: bool| {
+    let pass = |events: Vec<Event>, focus: bool| {
         let mut said = (false, false);
         let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
             begin_pass(ui.ctx(), false, false);
@@ -275,7 +275,7 @@ fn enter_in_a_field_of_several_lines_is_a_new_line() {
 #[test]
 fn a_key_held_in_another_window_does_not_answer_the_question_it_opens() {
     let ctx = Context::default();
-    let mut pass = |events: Vec<Event>, focused: bool, asks: bool| {
+    let pass = |events: Vec<Event>, focused: bool, asks: bool| {
         let mut answered = false;
         let mut out = ctx.run_ui(egui::RawInput { events, focused, ..Default::default() }, |ui| {
             begin_pass(ui.ctx(), false, false);
@@ -302,7 +302,7 @@ fn a_key_held_in_another_window_does_not_answer_the_question_it_opens() {
 #[test]
 fn escape_and_space_answer_at_once_in_a_window_that_comes_back() {
     let ctx = Context::default();
-    let mut pass = |events: Vec<Event>, focused: bool| {
+    let pass = |events: Vec<Event>, focused: bool| {
         let mut heard = (false, 0);
         let mut out = ctx.run_ui(egui::RawInput { events, focused, ..Default::default() }, |ui| {
             begin_pass(ui.ctx(), false, false);
@@ -359,7 +359,7 @@ fn a_space_after_a_system_dialog_is_written_and_a_held_escape_is_not_an_answer()
 #[test]
 fn the_repeats_of_space_go_with_what_they_type() {
     let ctx = Context::default();
-    let mut pass = |type_tool: bool| {
+    let pass = |type_tool: bool| {
         let mut left = 0;
         let events = vec![key(Key::Space, true), Event::Text(" ".into())];
         let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {

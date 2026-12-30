@@ -167,6 +167,12 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
     // Lock and Isolate Group are left out while their commands are off (in isolation mode, while
     // an opacity mask is edited).
     actions.retain(|(_, id)| !matches!(*id, "object.lock" | "object.isolate") || crate::menus::enabled(app, id));
+    action_buttons(app, ui, &actions);
+    global_edit_row(app, ui);
+}
+
+/// Buttons (label, command), two to a line.
+fn action_buttons(app: &mut LocalvectorApp, ui: &mut Ui, actions: &[(&str, &str)]) {
     for pair in actions.chunks(2) {
         let labels: Vec<&str> = pair.iter().map(|(label, _)| *label).collect();
         for (button, (_, id)) in widgets::flat_button_pair(ui, &labels).iter().zip(pair) {
@@ -175,7 +181,6 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
             }
         }
     }
-    global_edit_row(app, ui);
 }
 
 /// Whether Merge Live Paint can take the selection: a Live Paint group among the selected objects

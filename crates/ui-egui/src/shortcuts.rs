@@ -200,21 +200,7 @@ pub fn handle(app: &mut LocalvectorApp, ctx: &egui::Context) {
     }
     if app.ui.dialog.is_some() || app.ui.palette_open {
         crate::ime::controls_without_editor(app, ctx);
-        if app.ui.dialog.as_ref().is_some_and(crate::dialogs::revolve_gizmo::active) && crate::dialogs::revolve_gizmo::dragging(ctx) {
-            // Escape first restores this rotation gesture. The settings stay open.
-            return;
-        }
-        if crate::shortcut_editor::is_recording(app) {
-            return;
-        }
-        // Escape closes a dropdown list or popover open in the dialog (each closes itself on it) and
-        // leaves the dialog open.
-        let popup = app.ui.dialog.as_ref().is_some_and(|d| egui::Popup::is_any_open(ctx) || crate::dialogs::brush_options::tips_open(d));
-        // Taken out of the input: it closes this and nothing else drawn later in the pass.
-        if !popup && crate::answer_keys::take_press(ctx, Key::Escape) {
-            crate::dialogs::cancel(app);
-            app.ui.palette_open = false;
-        }
+        escape_leaves_the_dialog(app, ctx);
         return;
     }
     if app.ui.about && crate::answer_keys::take_press(ctx, Key::Escape) {
@@ -381,6 +367,25 @@ pub fn handle(app: &mut LocalvectorApp, ctx: &egui::Context) {
     }
     nudge_and_clear(app, ctx, rows_keys);
     single_key_shortcuts(app, ctx);
+}
+
+/// Escape under a dialog or the command search closes it.
+fn escape_leaves_the_dialog(app: &mut LocalvectorApp, ctx: &egui::Context) {
+    if app.ui.dialog.as_ref().is_some_and(crate::dialogs::revolve_gizmo::active) && crate::dialogs::revolve_gizmo::dragging(ctx) {
+        // Escape first restores this rotation gesture. The settings stay open.
+        return;
+    }
+    if crate::shortcut_editor::is_recording(app) {
+        return;
+    }
+    // Escape closes a dropdown list or popover open in the dialog (each closes itself on it) and
+    // leaves the dialog open.
+    let popup = app.ui.dialog.as_ref().is_some_and(|d| egui::Popup::is_any_open(ctx) || crate::dialogs::brush_options::tips_open(d));
+    // Taken out of the input: it closes this and nothing else drawn later in the pass.
+    if !popup && crate::answer_keys::take_press(ctx, Key::Escape) {
+        crate::dialogs::cancel(app);
+        app.ui.palette_open = false;
+    }
 }
 
 fn remember_escape_pair(ctx: &egui::Context, key: Key, escape_pair: Option<bool>) {
