@@ -1268,7 +1268,11 @@ impl craft_ui::docking::DockContent<String> for PanelContent<'_> {
         }
         let field_had_keyboard = floating && ui.memory(|m| m.focused().is_some());
         if floating {
+            if ui.ctx().text_edit_focused() {
+                crate::shortcuts::from_field::handle(self.app, ui.ctx());
+            }
             self.app.close_takes_the_text_of_a_window(ui.ctx());
+            crate::shortcuts::from_field::begin_window(ui.ctx());
         }
         let t = crate::theme::Tokens::get(ui.ctx());
         let back = ui.max_rect();

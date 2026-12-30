@@ -290,6 +290,54 @@ fn enter_and_escape_in_a_native_windows_field_stay_in_the_field() {
     assert!(h.app.ui.dialog.is_some(), "Enter outside a field opens the Move dialog");
 }
 
+fn send(h: &mut Harness, viewport: ViewportId, events: Vec<Event>) {
+    if let Some(window) = h.host.borrow_mut().windows.get_mut(&viewport) {
+        window.events.extend(events);
+    }
+    h.frames(1);
+}
+
+fn with_ctrl(key: Key) -> Event {
+    let modifiers = egui::Modifiers { ctrl: true, command: true, ..egui::Modifiers::NONE };
+    Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }
+}
+
+/// A saved document with "40" typed in the Opacity of its rectangle and not taken yet, in the Transparency
+/// panel's own window.
+fn typing_in_a_window() -> (Harness, ViewportId, localvector_doc::NodeId) {
+    let mut h = Harness::new();
+    let made = h.app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 50, "height": 40})).unwrap();
+    let id = localvector_doc::NodeId(made["id"].as_u64().unwrap());
+    h.app.run("select.all", json!({})).unwrap();
+    let viewport = h.float("transparency");
+    let field = h.first_field(viewport);
+    send(&mut h, viewport, vec![Event::PointerMoved(field), button(field, true)]);
+    send(&mut h, viewport, vec![button(field, false)]);
+    send(&mut h, viewport, vec![with_ctrl(Key::A)]);
+    send(&mut h, viewport, vec![Event::Text("40".into())]);
+    h.app.session.doc_mut().unwrap().mark_saved();
+    assert_eq!(h.app.session.doc().unwrap().doc.node(id).unwrap().opacity, 1.0, "not taken yet");
+    (h, viewport, id)
+}
+
+/// Ctrl+W and Ctrl+Tab in a field of a floating panel's window: its number goes to its own document first.
+#[test]
+fn the_shortcuts_that_leave_a_document_work_in_a_native_windows_field() {
+    let (mut h, viewport, id) = typing_in_a_window();
+    send(&mut h, viewport, vec![with_ctrl(Key::W)]);
+    h.frames(2);
+    assert_eq!(h.app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(crate::unsaved::KIND));
+    assert!((h.app.session.doc().unwrap().doc.node(id).unwrap().opacity - 0.4).abs() < 1e-6);
+
+    let (mut h, viewport, id) = typing_in_a_window();
+    h.app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+    h.app.run("document.activate", json!({"index": 0})).unwrap();
+    send(&mut h, viewport, vec![with_ctrl(Key::Tab)]);
+    h.frames(2);
+    assert_eq!(h.app.session.active_index(), Some(1));
+    assert!((h.app.session.documents()[0].doc.node(id).unwrap().opacity - 0.4).abs() < 1e-6);
+}
+
 /// The main window closes with a number still in a field of a floating panel's window, whose focus is its
 /// own: the field takes it, and then there is something to ask about.
 #[test]
@@ -297,26 +345,8 @@ fn a_close_takes_what_is_being_typed_in_a_native_window() {
     use crate::closing::Close;
     // By the window's close button, seen before the pass draws, and by a button of the app, seen after.
     for before_the_pass in [true, false] {
-        let mut h = Harness::new();
-        let made = h.app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 50, "height": 40})).unwrap();
-        let id = localvector_doc::NodeId(made["id"].as_u64().unwrap());
-        h.app.run("select.all", json!({})).unwrap();
-        let viewport = h.float("transparency");
-        let field = h.first_field(viewport);
-        let type_in = |h: &mut Harness, events: Vec<Event>| {
-            if let Some(window) = h.host.borrow_mut().windows.get_mut(&viewport) {
-                window.events.extend(events);
-            }
-            h.frames(1);
-        };
-        type_in(&mut h, vec![Event::PointerMoved(field), button(field, true)]);
-        type_in(&mut h, vec![button(field, false)]);
-        let select = Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND };
-        type_in(&mut h, vec![select]);
-        type_in(&mut h, vec![Event::Text("40".into())]);
-        h.app.session.doc_mut().unwrap().mark_saved();
+        let (mut h, _, id) = typing_in_a_window();
         let opacity = |h: &Harness| h.app.session.doc().unwrap().doc.node(id).unwrap().opacity;
-        assert_eq!(opacity(&h), 1.0, "not taken yet");
         assert!(h.app.close_has_to_ask(&h.ctx), "the window would go with it");
         if before_the_pass {
             h.app.person_closes(Close::App);

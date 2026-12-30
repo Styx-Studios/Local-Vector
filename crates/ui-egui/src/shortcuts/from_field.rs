@@ -24,12 +24,13 @@ fn switch_id() -> Id {
 }
 
 /// Takes the presses of those shortcuts out of the input, a held one's repeats too, before the field sees them.
-pub(super) fn handle(app: &mut LocalvectorApp, ctx: &Context) {
+/// `ctx` is that of the window with the field, which can be one a panel floats in.
+pub(crate) fn handle(app: &mut LocalvectorApp, ctx: &Context) {
     if let Some(command) = close_press(app, ctx) {
         run_hit(app, ctx, &command);
     } else if let Some(command) = tab_press(ctx) {
         ctx.data_mut(|d| d.insert_temp(switch_id(), Switch { command, let_go: false }));
-        ctx.request_repaint();
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
     }
 }
 
@@ -67,6 +68,13 @@ pub(crate) fn begin_pass(ctx: &Context) {
     let Some(switch) = ctx.data(|d| d.get_temp::<Switch>(switch_id())) else { return };
     crate::widgets::take_the_keyboard_from_a_field(ctx);
     ctx.data_mut(|d| d.insert_temp(switch_id(), Switch { let_go: true, ..switch }));
+}
+
+/// Before a panel is drawn in a window of its own (`ctx` is that window's): the same for a field there.
+pub(crate) fn begin_window(ctx: &Context) {
+    if ctx.data(|d| d.get_temp::<Switch>(switch_id())).is_some_and(|s| s.let_go) {
+        crate::widgets::take_the_keyboard_from_a_field(ctx);
+    }
 }
 
 /// After a pass drew everything: goes to the other document, unless the field's text brought up a question.
