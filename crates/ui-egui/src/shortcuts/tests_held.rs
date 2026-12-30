@@ -180,3 +180,20 @@ fn undo_redo_zoom_and_the_arrows_go_on_while_held() {
     hold(&mut window, Key::ArrowRight, Modifiers::NONE, 5);
     assert!((left(&window) - at - 6.0 * step).abs() < 1e-6, "the arrows");
 }
+
+/// The letters by themselves, whatever the keymap made of the press before them.
+#[test]
+fn a_repeated_letter_chooses_nothing() {
+    let mut window = Window::new();
+    let ctx = egui::Context::default();
+    for what in ["pressed", "held"] {
+        let events = vec![
+            Event::Key { key: Key::F, physical_key: Some(Key::F), pressed: true, repeat: false, modifiers: Modifiers::NONE },
+            Event::Text("f".into()),
+        ];
+        ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| super::single_key_shortcuts(&mut window.app, ui.ctx()))
+            .textures_delta
+            .clear();
+        assert_eq!(window.app.ui.screen_mode, 1, "{what}");
+    }
+}

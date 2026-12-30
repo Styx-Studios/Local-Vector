@@ -576,6 +576,8 @@ fn the_view_row_fits_the_properties_panel() {
     let mut app = traced_app();
     let ctx = egui::Context::default();
     crate::theme::install_fonts(&ctx);
+    // With the spacing of the app, which the widths of the panel's pairs of buttons count on.
+    crate::theme::apply(&ctx, Default::default());
     // Where the panel's content ends after a few frames.
     let right = |app: &mut LocalvectorApp| {
         let mut right = 0.0;

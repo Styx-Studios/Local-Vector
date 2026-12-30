@@ -386,6 +386,11 @@ mod tests {
         frame(&mut app, vec![]);
         press(&mut app, egui::Key::Escape);
         assert!(!app.ui.palette_open, "Escape closes it");
+        // The Enter that opened it from the menu is still in the input of the pass that first draws it.
+        app.ui.palette_open = true;
+        press(&mut app, egui::Key::Enter);
+        assert!(app.ui.palette_open, "it ran the first command unseen");
+        press(&mut app, egui::Key::Escape);
         // A level of the brightness is a palette entry of its own.
         app.ui.palette_open = true;
         frame(&mut app, vec![]);

@@ -448,6 +448,11 @@ mod tests {
         }
         let bar = Rect::from_min_max(Pos2::ZERO, pos2(1200.0, 32.0));
         assert!(captions_covered(&w.ctx, bar));
+        // A list open in the dialog can reach up there, and is over everything.
+        let list = Id::unique("a list");
+        egui::Popup::open_id(&w.ctx, list);
+        assert!(!captions_covered(&w.ctx, bar));
+        egui::Popup::close_id(&w.ctx, list);
         let at = captions_rect(bar);
         let mut out = w.ctx.run_ui(RawInput { screen_rect: Some(w.ctx.content_rect()), ..Default::default() }, |ui| {
             let moved = egui::Area::new(Id::unique("moved")).order(Order::Foreground).fixed_pos(at.min).constrain(false);

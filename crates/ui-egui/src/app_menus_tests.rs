@@ -187,3 +187,84 @@ fn every_area_is_a_menu_with_a_row_or_says_why_not() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// A command with Ctrl runs under an open menu, as under those of the menu bar.
+#[test]
+fn a_command_with_ctrl_runs_under_an_open_menu() {
+    for (what, open) in &OPEN[..2] {
+        let mut window = opened(*open);
+        let before = window.state();
+        window.press(Key::Z, Modifiers::COMMAND);
+        assert_ne!(window.state(), before, "{what}: undo");
+    }
+}
+
+/// A drag on the canvas keeps its keys (Escape, the arrows) whatever is open meanwhile.
+#[test]
+fn a_drag_on_the_canvas_keeps_its_keys() {
+    let button = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let mut window = Window::new();
+    window.app.select_tool("rectangle");
+    let at = window.app.canvas_rect.unwrap().center();
+    window.frame(vec![Event::PointerMoved(at), button(at, true)]);
+    let to = at + egui::vec2(40.0, 30.0);
+    window.frame(vec![Event::PointerMoved(to)]);
+    assert!(window.app.session.pointer_held());
+    window.app.ui.tools_drawer = true;
+    window.frame(vec![]);
+    window.frame(vec![]);
+    assert!(!keeps_the_keys(&window.app, &window.ctx), "during the drag");
+    window.frame(vec![button(to, false)]);
+    window.frame(vec![]);
+    assert!(keeps_the_keys(&window.app, &window.ctx), "after it");
+}
+
+/// A popover keeps its open state itself, and egui says that none is open.
+#[test]
+fn a_popover_keeps_the_keys_too() {
+    let ctx = Context::default();
+    for toggle in [true, false, false] {
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            let button = ui.button("Options");
+            crate::widgets::popover(&button, toggle, |ui| ui.label("inside"));
+            window_drawn(ui.ctx());
+        });
+        out.textures_delta.clear();
+    }
+    assert!(!egui::Popup::is_any_open(&ctx) && popup_open(&ctx));
+}
+
+/// Escape under a menu of egui's that is open over the drawer closes that menu.
+#[test]
+fn escape_closes_the_menu_on_top_first() {
+    let mut window = opened(OPEN[2].1);
+    window.app.ui.tools_drawer = true;
+    window.frame(vec![]);
+    window.frame(vec![]);
+    window.press(Key::Escape, Modifiers::NONE);
+    assert!(!egui::Popup::is_any_open(&window.ctx) && window.app.ui.tools_drawer);
+    window.press(Key::Escape, Modifiers::NONE);
+    assert!(!window.app.ui.tools_drawer);
+}
+
+/// Delete is the Layers panel's after a click on a row, but not under a dialog or a menu.
+#[test]
+fn the_rows_of_a_panel_behind_a_menu_or_a_dialog_hear_no_delete() {
+    let opens: [Open; 3] = [
+        ("nothing", |_| {}),
+        ("the drawer", |window| window.app.ui.tools_drawer = true),
+        ("a dialog", |window| window.app.ui.dialog = Some(crate::state::Dialog::new("newDocument", serde_json::json!({})))),
+    ];
+    for (what, open) in opens {
+        let mut window = Window::new();
+        window.app.run("layer.new", serde_json::json!({})).unwrap();
+        window.app.run("window.panel", serde_json::json!({"panel": "layers"})).unwrap();
+        open(&mut window);
+        window.frame(vec![]);
+        window.frame(vec![]);
+        crate::panels::set_row_keys(&window.ctx, crate::panels::layers::ROW_KEYS, true);
+        window.press(Key::Delete, Modifiers::NONE);
+        let left = if what == "nothing" { 1 } else { 2 };
+        assert_eq!(window.app.session.doc().unwrap().doc.layers.len(), left, "{what}");
+    }
+}

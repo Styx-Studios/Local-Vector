@@ -888,10 +888,12 @@ fn a_dialog_that_follows_one_of_its_kind_is_as_new() {
     watch.note(Some(&first), true);
     first.fields.insert("distance".into(), json!(12.0));
     assert!(watch.changed(&first));
-    let second = asks("object.move", 3.0);
+    let mut second = asks("object.move", 3.0);
     assert!(!watch.changed(&second), "before a pass has seen it");
     watch.note(Some(&second), true);
     assert!(!watch.changed(&second));
+    second.fields.insert("distance".into(), json!(4.0));
+    assert!(watch.changed(&second), "and then it has changes of its own");
 }
 
 /// Nothing to ask about: a dialog nobody touched holds no close.
@@ -1005,4 +1007,23 @@ fn the_card_is_told_about_open_work() {
     assert!(window.app.open_work(&window.ctx, Instant::now()).is_some(), "the rectangle isn't saved");
     window.app.session.doc_mut().unwrap().mark_saved();
     assert!(window.app.open_work(&window.ctx, Instant::now()).is_none());
+}
+
+/// What nobody set holds no close: how a dialog is looked at, and what the app fills in as it opens.
+#[test]
+fn a_dialog_with_nothing_set_by_the_person_lets_the_close_go_on() {
+    for (field, by_hand) in [("tab", true), ("name", false)] {
+        let mut window = Window::new();
+        window.app.ui.dialog = Some(Dialog::new("newDocument", json!({})));
+        for _ in 0..3 {
+            window.frame(vec![]);
+        }
+        if by_hand {
+            window.press(Key::F20, Modifiers::NONE);
+        }
+        window.app.ui.dialog.as_mut().unwrap().fields.insert(field.into(), json!("1"));
+        window.frame(vec![]);
+        window.close();
+        assert_eq!(dialog(&window), Some(crate::unsaved::KIND), "{field}");
+    }
 }

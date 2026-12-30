@@ -125,6 +125,24 @@ fn a_press_long_after_a_system_dialog_answers() {
     assert_eq!(asks(&window.app), None);
 }
 
+/// A system dialog that never took the keyboard gives none back: a press long after it answers too.
+#[test]
+fn a_press_long_after_a_dialog_that_took_no_keyboard_is_heard() {
+    let ctx = Context::default();
+    let mut heard = vec![];
+    for (time, down) in [(0.0, false), (0.1, false), (0.5, true), (5.0, true)] {
+        let events = if down { vec![key(Key::Enter, true)] } else { vec![] };
+        let mut out = ctx.run_ui(egui::RawInput { time: Some(time), events, ..Default::default() }, |ui| {
+            begin_pass(ui.ctx(), time == 0.0, false);
+            heard.push(went_down(ui.ctx(), Key::Enter));
+        });
+        out.textures_delta.clear();
+        // Let go, as the system reports it.
+        ctx.input_mut(|i| i.keys_down.clear());
+    }
+    assert_eq!(heard, [false, false, false, true]);
+}
+
 /// Escape held closes the dialog and stops there; pressed again it leaves the full screen.
 #[test]
 fn a_held_escape_answers_once() {
@@ -372,4 +390,75 @@ fn the_repeats_of_space_go_with_what_they_type() {
     assert_eq!(pass(false), 2, "the press");
     assert_eq!(pass(false), 0, "its repeat");
     assert_eq!(pass(true), 2, "in the art's text it goes on");
+}
+
+/// The pass that puts a question up: its keys reach nothing drawn from there on, whether or not that asks whose
+/// turn it is, and a question that nothing drew hears none.
+#[test]
+fn the_keys_of_the_first_pass_reach_nothing_drawn_after_the_question() {
+    let ctx = Context::default();
+    let events = KEYS.map(|k| key(k, true)).to_vec();
+    let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+        assert!(!enter(ui.ctx(), Turn::New), "not even while the key is in the input");
+        assert_eq!(turn(ui.ctx(), Id::unique("place")), Turn::New, "not asked");
+        asking(ui.ctx(), Id::unique("place"), Id::unique("question"));
+        assert!(ui.input(|i| i.events.is_empty()));
+    });
+    out.textures_delta.clear();
+}
+
+/// A held key is taken, and does nothing.
+#[test]
+fn a_held_key_is_taken_without_a_press() {
+    let ctx = Context::default();
+    let mut took = vec![];
+    for _ in 0..2 {
+        let mut out = ctx.run_ui(egui::RawInput { events: vec![key(Key::Delete, true)], ..Default::default() }, |ui| {
+            took.push((take_press(ui.ctx(), Key::Delete), ui.input(|i| i.events.len())));
+        });
+        out.textures_delta.clear();
+    }
+    assert_eq!(took, [(true, 0), (false, 0)]);
+}
+
+/// The key a system dialog left down, when the keyboard comes back late, and when it goes away again: the system
+/// reports then that every key went up.
+#[test]
+fn a_key_left_down_is_known_however_the_keyboard_comes_back() {
+    let late: Vec<(f64, Vec<Event>)> = vec![(0.1, vec![]), (5.0, vec![Event::WindowFocused(true), key(Key::Enter, true)])];
+    let away_again = vec![
+        (0.1, vec![Event::WindowFocused(true), key(Key::Enter, false), Event::WindowFocused(false)]),
+        (0.3, vec![Event::WindowFocused(true), key(Key::Enter, true)]),
+    ];
+    for passes in [late, away_again] {
+        let ctx = Context::default();
+        let mut heard = false;
+        for (time, events) in std::iter::once((0.0, vec![])).chain(passes) {
+            let input = egui::RawInput { time: Some(time), events, ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| {
+                begin_pass(ui.ctx(), time == 0.0, false);
+                heard |= went_down(ui.ctx(), Key::Enter);
+            });
+            out.textures_delta.clear();
+        }
+        assert!(!heard);
+    }
+}
+
+/// A second press that comes as the question about the next document does was made before anybody read it.
+#[test]
+fn a_press_as_the_next_document_is_asked_about_does_not_answer() {
+    let (mut window, written) = window("out.vectorcraft");
+    // Files already: no system dialog comes between the two questions.
+    window.app.session.doc_mut().unwrap().path = Some("/docs/a.vectorcraft".into());
+    window.app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+    window.app.run("shape.rectangle", json!({"x": 0, "y": 0, "width": 10, "height": 10})).unwrap();
+    window.app.session.doc_mut().unwrap().path = Some("/docs/b.vectorcraft".into());
+    window.app.run("app.quit", json!({})).unwrap();
+    window.frame(vec![]);
+    window.frame(vec![]);
+    for saved in [1, 1, 2] {
+        window.frame(vec![key(Key::Enter, true), key(Key::Enter, false)]);
+        assert_eq!(written.borrow().len(), saved);
+    }
 }
