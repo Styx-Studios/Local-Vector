@@ -280,9 +280,14 @@ mod tests {
         let ctx = egui::Context::default();
         egui_extras::install_image_loaders(&ctx);
         crate::theme::install_fonts(&ctx);
-        let key = |k| egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+        let key = |key, pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
         let frame = |app: &mut LocalvectorApp, events: Vec<egui::Event>| {
             ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| show(app, ui.ctx())).textures_delta.clear();
+        };
+        // Pressed and let go, as a person does: without the release egui takes the next press for a held key's repeat.
+        let press = |app: &mut LocalvectorApp, k| {
+            frame(app, vec![key(k, true)]);
+            frame(app, vec![key(k, false)]);
         };
         frame(&mut app, vec![]);
         assert!(!app.ui.palette_open && !app.palette_box.is_open());
@@ -291,18 +296,18 @@ mod tests {
         frame(&mut app, vec![]);
         assert!(app.palette_box.is_open());
         frame(&mut app, vec![egui::Event::Text("about local".into())]);
-        frame(&mut app, vec![key(egui::Key::Enter)]);
+        press(&mut app, egui::Key::Enter);
         assert!(app.ui.about && !app.ui.palette_open, "Enter ran Help › About and closed the box");
         app.ui.about = false;
         app.ui.palette_open = true;
         frame(&mut app, vec![]);
-        frame(&mut app, vec![key(egui::Key::Escape)]);
+        press(&mut app, egui::Key::Escape);
         assert!(!app.ui.palette_open, "Escape closes it");
         // A level of the brightness is a palette entry of its own.
         app.ui.palette_open = true;
         frame(&mut app, vec![]);
         frame(&mut app, vec![egui::Event::Text("medium light".into())]);
-        frame(&mut app, vec![key(egui::Key::Enter)]);
+        press(&mut app, egui::Key::Enter);
         assert_eq!(app.session.prefs.ui_brightness, "mediumLight");
     }
 }
