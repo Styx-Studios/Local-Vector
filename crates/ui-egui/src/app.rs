@@ -515,6 +515,7 @@ impl LocalvectorApp {
         plugin_runs::show(self, &ctx);
         trace_runs::show(self, &ctx);
         palette::show(self, &ctx);
+        self.show_closing_notice(&ctx);
         crate::app_menus::window_drawn(&ctx);
         if self.custom_titlebar {
             titlebar::modal_caption_buttons(self, &ctx);

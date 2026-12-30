@@ -741,6 +741,45 @@ fn a_close_does_not_drop_what_was_set_in_a_dialog() {
     }
 }
 
+/// Whether the sentence that says why nothing closed is on the screen, over a dialog and its backdrop.
+fn says_why(window: &Window) -> bool {
+    window.ctx.memory(|m| m.areas().is_visible(&super::notice::area())) && window.drawn.iter().any(|text| text == UNFINISHED)
+}
+
+/// The status bar is behind the backdrop, or hidden: a close that is held back looked dead.
+#[test]
+fn a_close_held_back_says_why_over_the_dialog() {
+    let dialogs: [fn(&mut Dialog); 2] = [
+        |d| {
+            d.fields.insert("name".into(), json!("Poster of mine"));
+        },
+        // One dialog over another.
+        |d| {
+            d.fields.insert(crate::dialogs::PARENT.into(), json!({}));
+        },
+    ];
+    for begin in dialogs {
+        let mut window = Window::new();
+        window.app.ui.status_bar = false;
+        window.app.ui.dialog = Some(Dialog::new("newDocument", json!({})));
+        for _ in 0..3 {
+            window.frame(vec![]);
+        }
+        window.press(Key::F20, Modifiers::NONE);
+        assert!(!says_why(&window), "nobody closed anything");
+        begin(window.app.ui.dialog.as_mut().unwrap());
+        assert!(!window.close());
+        window.frame(vec![]);
+        assert_eq!(dialog(&window), Some("newDocument"));
+        assert!(says_why(&window), "{:?}", window.drawn);
+        // It goes by itself.
+        window.app.closing.notice.as_mut().unwrap().until = 0.0;
+        window.frame(vec![]);
+        window.frame(vec![]);
+        assert!(!says_why(&window) && dialog(&window) == Some("newDocument"));
+    }
+}
+
 /// Nothing to ask about: a dialog nobody touched holds no close.
 #[test]
 fn a_close_with_nothing_begun_goes_on() {
@@ -807,6 +846,8 @@ fn a_close_waits_for_the_drag_on_the_canvas() {
     }
     assert!(!window.close());
     assert_eq!((dialog(&window), window.app.ui.status.as_str()), (None, UNFINISHED));
+    window.frame(vec![]);
+    assert!(says_why(&window));
     window.frame(vec![button(40.0, false)]);
     window.frame(vec![]);
     assert!(!window.close(), "the rectangle it drew isn't saved");

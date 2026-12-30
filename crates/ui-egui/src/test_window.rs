@@ -15,6 +15,8 @@ pub(crate) struct Window {
     /// In the taskbar: only the logic of a frame runs, unless the one before asked for the UI too.
     pub(crate) minimized: bool,
     paints_hidden: bool,
+    /// The texts the last frame drew.
+    pub(crate) drawn: Vec<String>,
     dir: TestDir,
 }
 
@@ -32,13 +34,21 @@ pub(crate) fn let_go(events: &[Event]) -> Vec<Event> {
     events.iter().filter_map(up).collect()
 }
 
+fn texts(shape: &egui::Shape, drawn: &mut Vec<String>) {
+    match shape {
+        egui::Shape::Text(text) => drawn.push(text.galley.text().to_string()),
+        egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| texts(shape, drawn)),
+        _ => {}
+    }
+}
+
 impl Window {
     /// With a rectangle selected on the canvas.
     pub(crate) fn new() -> Self {
         let mut app = LocalvectorApp::new(Session::new(), Services::default());
         app.run("file.new", json!({"width": 200, "height": 100})).unwrap();
         app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 50, "height": 20})).unwrap();
-        let mut window = Self { app, ctx: egui::Context::default(), minimized: false, paints_hidden: false, dir: TestDir::new() };
+        let mut window = Self { app, ctx: egui::Context::default(), minimized: false, paints_hidden: false, drawn: vec![], dir: TestDir::new() };
         for _ in 0..3 {
             window.frame(vec![]);
         }
@@ -78,6 +88,8 @@ impl Window {
             }
         });
         out.textures_delta.clear();
+        self.drawn.clear();
+        out.shapes.iter().for_each(|clipped| texts(&clipped.shape, &mut self.drawn));
         let commands = out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.commands.clone()).unwrap_or_default();
         self.paints_hidden = commands.contains(&egui::ViewportCommand::RequestPaintWhileHidden);
         for command in &commands {

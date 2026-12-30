@@ -244,7 +244,8 @@ control channel (`refuse_start`) opens no log, which would rotate away an open w
   the process (the copy before it stays).
 - **Closing a document or the window** by hand (`person_closes`) runs at the end of a pass: the field being typed in takes
   its text first, open menus go away, and an untouched dialog is cancelled. A drag on the canvas or a dialog with something
-  changed in it holds the close back, and the status bar says why. Then it asks about each changed document; a save that
+  changed in it holds the close back, and a sentence over everything says why (`closing/notice.rs`: the status bar is behind
+  the backdrop). A minimized window comes back with its question. Then it asks about each changed document; a save that
   fails brings the question back. A command of the control channel closes at once.
 
 ### Who hears a key

@@ -17,6 +17,8 @@ use serde_json::{Map, Value};
 use crate::state::Dialog;
 use crate::{LocalvectorApp, unsaved};
 
+mod notice;
+
 /// How long background work that reports nothing new still holds an update. It should end by itself;
 /// a printer driver or a network folder that never answers must not hold every update from then on.
 const STUCK: Duration = Duration::from_secs(10 * 60);
@@ -38,6 +40,7 @@ pub(crate) struct Closing {
     copies: LastCopies,
     asked: Option<Asked>,
     dialog: DialogWatch,
+    notice: Option<notice::Notice>,
 }
 
 /// Most dialogs, one waiting behind another, that a close puts aside.
@@ -215,8 +218,9 @@ impl LocalvectorApp {
         };
         crate::app_menus::close_all(self, ctx);
         self.ui.palette_open = false;
+        self.closing.notice = None;
         if self.drag_under_way(ctx) || !self.put_dialog_aside() {
-            self.status(tl!("Something is still being edited. Finish or cancel it, then close."));
+            self.say_unfinished(ctx);
             bring_back(ctx);
             return;
         }

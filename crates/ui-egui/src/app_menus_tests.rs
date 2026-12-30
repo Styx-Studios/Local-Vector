@@ -121,6 +121,7 @@ fn the_art_behind_about_hears_no_key() {
 /// Each file that draws an `Area` which is no menu, how many it draws, and what they are.
 const NOT_MENUS: &[(&str, usize, &str)] = &[
     ("canvas/task_bar.rs", 1, "the Contextual Task Bar, always there with a selection"),
+    ("closing/notice.rs", 1, "a sentence that goes by itself and takes no click"),
     ("custom_toolbars.rs", 1, "a toolbar"),
     ("dialogs/gradient_stop.rs", 1, "a dialog"),
     ("dialogs/modal.rs", 1, "the backdrop of a dialog"),
