@@ -43,7 +43,12 @@ impl Window {
     }
 
     pub(crate) fn frame(&mut self, events: Vec<Event>) {
-        self.frame_of(egui::RawInput { events, ..Default::default() });
+        self.commands(events);
+    }
+
+    /// A frame with `events` → what it asks of the window.
+    pub(crate) fn commands(&mut self, events: Vec<Event>) -> Vec<egui::ViewportCommand> {
+        self.frame_of(egui::RawInput { events, ..Default::default() })
     }
 
     /// The system asks the window to close (Alt+F4, the taskbar), then two more frames → whether it does.

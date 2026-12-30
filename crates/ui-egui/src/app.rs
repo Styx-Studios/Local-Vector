@@ -517,6 +517,7 @@ impl LocalvectorApp {
         palette::show(self, &ctx);
         crate::app_menus::window_drawn(&ctx);
         if self.custom_titlebar {
+            titlebar::modal_caption_buttons(self, &ctx);
             titlebar::resize_zones(ui);
         }
         self.ui_fonts.frame(&ctx);

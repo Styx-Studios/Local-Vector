@@ -73,12 +73,85 @@ fn handed_to_os(ctx: &egui::Context) {
 /// bar height down to its bottom border, flush with the window's edge so a maximized window's
 /// corner hits Close. Close runs `app.quit`, which asks about unsaved documents first.
 pub fn caption_buttons(app: &mut LocalvectorApp, ui: &mut Ui, bar: Rect) {
+    let ctx = ui.ctx();
+    let captions = Captions { pass: ctx.cumulative_pass_nr(), bar, covered: captions_covered(ctx, bar) };
+    ctx.data_mut(|d| d.insert_temp(captions_id(), captions));
+    buttons(app, ui, bar, if captions.covered { Place::Covered } else { Place::Bar });
+}
+
+/// The caption buttons as the app bar drew them last.
+#[derive(Clone, Copy)]
+struct Captions {
+    pass: u64,
+    bar: Rect,
+    covered: bool,
+}
+
+fn captions_id() -> Id {
+    Id::unique("titlebar-captions")
+}
+
+/// Where a set of caption buttons is drawn.
+#[derive(Clone, Copy, PartialEq)]
+enum Place {
+    Bar,
+    /// In the bar, under the backdrop of a dialog: [`modal_caption_buttons`] draws the ones that work.
+    Covered,
+    /// Over that backdrop.
+    Over,
+}
+
+/// The space of the three buttons in `bar`.
+fn captions_rect(bar: Rect) -> Rect {
+    Rect::from_min_max(pos2(bar.right() - WIDTH, bar.top()), bar.max)
+}
+
+/// Whether the caption buttons in `bar` are under the backdrop of a dialog, of the progress of a job or
+/// of the card of an update, and can be drawn over it: no menu is open and no dialog was moved there.
+fn captions_covered(ctx: &egui::Context, bar: Rect) -> bool {
+    let backdrop = crate::widgets::card_open(ctx) || ctx.memory(|m| m.areas().is_visible(&crate::dialogs::modal::backdrop()));
+    if !backdrop || egui::Popup::is_any_open(ctx) {
+        return false;
+    }
+    let (screen, buttons) = (ctx.content_rect(), captions_rect(bar));
+    ctx.memory(|m| {
+        let windows = m.areas().visible_layer_ids().into_iter().filter(|layer| layer.order == Order::Foreground);
+        // A backdrop is as large as the window.
+        windows.filter_map(|layer| m.area_rect(layer.id)).all(|r| r.contains_rect(screen) || !r.intersects(buttons))
+    })
+}
+
+/// The caption buttons again, over the backdrop that covers the ones of the app bar: a dialog, a question
+/// or the progress of a job is the app's own, and the window is still minimized, maximized and closed as
+/// with the system's title bar. Call it after everything with a backdrop is drawn.
+pub(crate) fn modal_caption_buttons(app: &mut LocalvectorApp, ctx: &egui::Context) {
+    let Some(Captions { pass, bar, covered }) = ctx.data(|d| d.get_temp(captions_id())) else { return };
+    // Drawn in this pass: not hidden since, with the rest of the app bar.
+    if pass != ctx.cumulative_pass_nr() || !covered {
+        return;
+    }
+    let at = captions_rect(bar).min;
+    egui::Area::new(Id::unique("titlebar-modal-captions")).order(Order::Tooltip).fixed_pos(at).movable(false).sense(Sense::hover()).show(ctx, |ui| {
+        ui.set_clip_rect(ctx.content_rect());
+        buttons(app, ui, bar, Place::Over);
+    });
+}
+
+/// The three buttons at the right end of `bar`.
+fn buttons(app: &mut LocalvectorApp, ui: &mut Ui, bar: Rect, place: Place) {
     let t = Tokens::get(ui.ctx());
     let max = maximized(ui.ctx());
+    let over = place == Place::Over;
+    let sense = match place {
+        Place::Bar => Sense::click(),
+        Place::Covered => Sense::hover(),
+        // Not focusable (`Sense::click()` is): the keyboard is the dialog's.
+        Place::Over => Sense::CLICK,
+    };
     let mut clicked = None;
     for (i, c) in CAPTIONS.into_iter().enumerate() {
         let r = Rect::from_min_size(pos2(bar.right() - WIDTH + i as f32 * BUTTON_WIDTH, bar.top()), vec2(BUTTON_WIDTH, bar.height() - 1.0));
-        let resp = ui.interact(r, caption_id(c), Sense::click());
+        let resp = ui.interact(r, if over { caption_id(c).with("over") } else { caption_id(c) }, sense);
         let close = c == Caption::Close;
         let fill = match (resp.is_pointer_button_down_on(), resp.hovered()) {
             (true, _) if close => t.caption_close.gamma_multiply(0.8),
@@ -87,15 +160,22 @@ pub fn caption_buttons(app: &mut LocalvectorApp, ui: &mut Ui, bar: Rect) {
             (_, true) => t.hover,
             _ => egui::Color32::TRANSPARENT,
         };
-        ui.painter().rect_filled(r, 0.0, fill);
-        let ink = if close && resp.hovered() { t.caption_close_text } else { t.icon };
-        paint_glyph(ui, c, max, r.center(), Stroke::new(1.0, ink));
+        // Over a backdrop the ones behind show, until the pointer comes.
+        if !over || resp.hovered() || resp.is_pointer_button_down_on() {
+            ui.painter().rect_filled(r, 0.0, fill);
+            let ink = if close && resp.hovered() { t.caption_close_text } else { t.icon };
+            paint_glyph(ui, c, max, r.center(), Stroke::new(1.0, ink));
+        }
+        if place == Place::Covered {
+            continue;
+        }
         let tip = match c {
             Caption::Minimize => tl!("Minimize"),
             Caption::Maximize if max => tl!("Restore"),
             Caption::Maximize => tl!("Maximize"),
             Caption::Close => tl!("Close"),
         };
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
         if resp.on_hover_text(tip).clicked() {
             clicked = Some(c);
         }
@@ -322,6 +402,58 @@ mod tests {
         assert!(w.click(max).contains(&ViewportCommand::Maximized(true)));
         w.maximized = true;
         assert!(w.click(max).contains(&ViewportCommand::Maximized(false)), "Restore");
+    }
+
+    /// The window's own buttons work with a dialog, a question or the card of an update open, as the
+    /// system's title bar would, and take no keyboard focus from it.
+    #[test]
+    fn the_window_buttons_work_over_a_dialog() {
+        let open: [(&str, fn(&mut crate::test_window::Window)); 2] = [
+            ("a dialog", |w| w.app.ui.dialog = Some(crate::state::Dialog::new("newDocument", serde_json::json!({})))),
+            ("the card of an update", |w| w.offer()),
+        ];
+        for (what, open) in open {
+            for c in CAPTIONS {
+                let mut w = crate::test_window::Window::new();
+                w.app.custom_titlebar = true;
+                w.app.session.doc_mut().unwrap().mark_saved();
+                open(&mut w);
+                for _ in 0..3 {
+                    w.frame(vec![]);
+                }
+                let at = w.ctx.read_response(caption_id(c)).unwrap().rect.center();
+                let over = w.ctx.read_response(caption_id(c).with("over")).unwrap_or_else(|| panic!("{what}: {c:?} is mute"));
+                assert!(!over.sense.is_focusable(), "{what}: Tab leaves the dialog for {c:?}");
+                w.frame(vec![Event::PointerMoved(at)]);
+                let mut asked = w.commands(vec![button(at, true)]);
+                asked.extend(w.commands(vec![button(at, false)]));
+                match c {
+                    Caption::Minimize => assert!(asked.contains(&ViewportCommand::Minimized(true)), "{what}: {asked:?}"),
+                    Caption::Maximize => assert!(asked.contains(&ViewportCommand::Maximized(true)), "{what}: {asked:?}"),
+                    Caption::Close => assert_eq!(w.app.ui.status, "quit", "{what}"),
+                }
+            }
+        }
+    }
+
+    /// A dialog dragged to the corner is not under the buttons.
+    #[test]
+    fn a_dialog_moved_over_the_window_buttons_keeps_its_clicks() {
+        let mut w = crate::test_window::Window::new();
+        w.app.custom_titlebar = true;
+        w.app.ui.dialog = Some(crate::state::Dialog::new("newDocument", serde_json::json!({})));
+        for _ in 0..3 {
+            w.frame(vec![]);
+        }
+        let bar = Rect::from_min_max(Pos2::ZERO, pos2(1200.0, 32.0));
+        assert!(captions_covered(&w.ctx, bar));
+        let at = captions_rect(bar);
+        let mut out = w.ctx.run_ui(RawInput { screen_rect: Some(w.ctx.content_rect()), ..Default::default() }, |ui| {
+            egui::Area::new(Id::unique("moved")).order(Order::Foreground).fixed_pos(at.min).show(ui.ctx(), |ui| ui.allocate_space(at.size()));
+            let _ = crate::dialogs::modal::show(ui.ctx(), "t", Id::unique("t"), 0.0, 8, |_| ());
+            assert!(!captions_covered(ui.ctx(), bar));
+        });
+        out.textures_delta.clear();
     }
 
     #[test]
