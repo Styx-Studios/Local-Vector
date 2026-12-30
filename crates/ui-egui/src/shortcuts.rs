@@ -384,30 +384,68 @@ fn remember_escape_pair(ctx: &egui::Context, key: Key, escape_pair: Option<bool>
     }
 }
 
+/// The commands a held shortcut goes on running, each a small step that the next one takes further. The
+/// others run once per press: held, Cmd+W would close one document after another and Delete one layer
+/// after another. The arrows are no commands, and repeat ([`nudge_and_clear`]).
+fn repeats(id: &str) -> bool {
+    matches!(id, "edit.undo" | "edit.redo" | "view.zoomIn" | "view.zoomOut" | "type.step")
+}
+
+fn is_arrow(key: Key) -> bool {
+    matches!(key, Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown)
+}
+
+/// Takes out of `input` the repeats of held keys whose command doesn't repeat, with the text they typed.
+fn drop_held(input: &mut egui::InputState, layout: &craft_keymap::Layout, keymap: &craft_keymap::Keymap) {
+    let held = |e: &egui::Event| {
+        let egui::Event::Key { key, pressed: true, repeat: true, .. } = e else { return false };
+        if is_arrow(*key) {
+            return false;
+        }
+        if matches!(key, Key::Delete | Key::Backspace | Key::Tab) {
+            return true;
+        }
+        let Some(press) = craft_keymap::KeyInput::from_egui(e, crate::keymap::platform()) else { return false };
+        layout.candidates(&press).iter().find_map(|c| crate::keymap::lookup(keymap, c)).is_some_and(|c| !repeats(&c.id))
+    };
+    let gone: Vec<bool> = input.events.iter().map(held).collect();
+    if !gone.contains(&true) {
+        return;
+    }
+    let is_gone = |at: usize| gone.get(at).copied().unwrap_or(false);
+    let typed_by = typing_presses(&input.events);
+    let mut at = 0;
+    input.events.retain(|_| {
+        let goes = is_gone(at) || typed_by.get(at).copied().flatten().is_some_and(is_gone);
+        at += 1;
+        !goes
+    });
+}
+
 /// Dispatch unmodified text keys to command bindings or tools.
 fn single_key_shortcuts(app: &mut LocalvectorApp, ctx: &egui::Context) {
     // Single-key tool shortcuts (no Cmd/Ctrl/Alt). With a layout without Latin letters (Persian,
     // Arabic, Russian, Greek…) the key's position stands in for what it types (#793).
     // A text's key is the press that typed it ([`typing_presses`]).
-    let events: Vec<(String, Modifiers, Option<Key>)> = ctx.input(|i| {
+    let events: Vec<(String, Modifiers, Option<Key>, bool)> = ctx.input(|i| {
         let typed_by = typing_presses(&i.events);
         i.events
             .iter()
             .zip(typed_by)
             .filter_map(|(e, by)| match e {
                 egui::Event::Text(t) => {
-                    let (physical, key) = match by.and_then(|k| i.events.get(k)) {
-                        Some(egui::Event::Key { key, physical_key, .. }) => (*physical_key, Some(*key)),
-                        _ => (None, None),
+                    let (physical, key, held) = match by.and_then(|k| i.events.get(k)) {
+                        Some(egui::Event::Key { key, physical_key, repeat, .. }) => (*physical_key, Some(*key), *repeat),
+                        _ => (None, None, false),
                     };
-                    Some((latin(t, physical), i.modifiers, key))
+                    Some((latin(t, physical), i.modifiers, key, held))
                 }
                 _ => None,
             })
             .collect()
     });
     let keymap = crate::shortcut_editor::current();
-    for (text, m, pressed) in events {
+    for (text, m, pressed, held) in events {
         if m.command || m.alt || m.ctrl {
             continue;
         }
@@ -428,6 +466,9 @@ fn single_key_shortcuts(app: &mut LocalvectorApp, ctx: &egui::Context) {
         // Single-key command shortcuts (X, Shift+X, D, /, Shift+D, F, Shift+F by default) before
         // tools.
         let Some(hit) = hits.iter().find(|c| !c.id.starts_with("tool:")).or(hits.first()) else { continue };
+        if held && !repeats(&hit.id) {
+            continue;
+        }
         match hit.id.strip_prefix("tool:") {
             Some(tool) => app.select_tool(tool),
             None if let Some((id, p)) = menu_target(hit) => crate::menus::invoke(app, &id, p),
@@ -525,9 +566,7 @@ fn nudge_and_clear(app: &mut LocalvectorApp, ctx: &egui::Context, rows_keys: boo
         }
     }
     // Delete / Backspace clear the selection.
-    if !rows_keys
-        && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Backspace))
-        && app.session.active().is_some_and(|d| d.selection.has_objects_or_guides())
+    if !rows_keys && crate::answer_keys::take_press(ctx, Key::Backspace) && app.session.active().is_some_and(|d| d.selection.has_objects_or_guides())
     {
         let _ = app.run("edit.clear", json!({}));
     }
@@ -635,7 +674,7 @@ fn busy_tool_keys(app: &mut LocalvectorApp, ctx: &egui::Context, view: ViewInfo)
         let _ = app.session.tool_key(ToolKey::Digit(d), Mods::default(), view);
     }
     // Tab, when the tool takes it (the Smart Pen Tool placing an anchor).
-    if app.session.tool_claims_key(ToolKey::Tab, view) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Tab)) {
+    if app.session.tool_claims_key(ToolKey::Tab, view) && crate::answer_keys::take_press(ctx, Key::Tab) {
         let _ = app.session.tool_key(ToolKey::Tab, Mods::default(), view);
     }
     // The tool gets each letter it takes (E while dragging a selection marquee) once per press,
@@ -694,7 +733,12 @@ fn claimed_tool_keys(app: &mut LocalvectorApp, ctx: &egui::Context, view: ViewIn
         // The Smart Pen Tool's Tab while it draws a path (the key otherwise hides the panels).
         (Key::Tab, ToolKey::Tab),
     ] {
+        // Held, only an arrow goes on: Delete takes one artboard per press.
+        let held = !is_arrow(k) && !crate::answer_keys::went_down(ctx, k);
         if !rows_take(k) && ctx.input(|i| i.key_pressed(k)) && app.session.tool_claims_key(tk, view) && ctx.input_mut(|i| i.consume_key(m, k)) {
+            if held {
+                return true;
+            }
             let r = app.session.tool_key(tk, crate::canvas::mods(m, false), view);
             // Keyboard actions can change the Artboard tool's active board too. Keep the
             // navigator aligned with its valid survivor, as pointer dispatch does.
@@ -810,6 +854,7 @@ fn dispatch(app: &mut LocalvectorApp, ctx: &egui::Context, accept: impl FnMut(&H
                 *key = Key::Plus;
             }
         }
+        drop_held(i, dispatcher.layout(), &mirror.keymap);
         dispatcher.dispatch_filtered(i, &mirror.keymap, &Active::NONE, accept).into_iter().map(|h| h.command).collect()
     })
 }
@@ -1005,3 +1050,5 @@ fn letter_of(k: Key) -> Option<char> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_held;

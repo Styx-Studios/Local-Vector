@@ -639,7 +639,9 @@ fn boxed_panel(app: &mut LocalvectorApp, ui: &mut egui::Ui) {
 /// One frame of the boxed panel with `key` pressed.
 fn key_frame(ctx: &egui::Context, app: &mut LocalvectorApp, key: egui::Key) {
     let ev = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+    let up = crate::test_window::let_go(std::slice::from_ref(&ev));
     frame_events(ctx, app, vec![ev], boxed_panel);
+    frame_events(ctx, app, up, boxed_panel);
 }
 
 /// After a click on a row, Delete or Backspace removes the highlighted rows, as in the Layers panel.

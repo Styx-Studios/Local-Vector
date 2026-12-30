@@ -616,12 +616,16 @@ fn tab_leaves_the_keyboard_to_the_shortcuts_and_the_type_tool() {
     app.session.execute("file.new", &json!({"width": 200, "height": 200})).unwrap();
     let ctx = egui::Context::default();
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 850.0));
+    // Then the keys let go, or the next press would be the repeat of a held one.
     let run = |app: &mut LocalvectorApp, events: Vec<egui::Event>| {
-        let mut out = ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), ..Default::default() }, |ui| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        });
-        out.textures_delta.clear();
+        let up = crate::test_window::let_go(&events);
+        for events in std::iter::once(events).chain((!up.is_empty()).then_some(up)) {
+            let mut out = ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), ..Default::default() }, |ui| {
+                app.logic(ui.ctx());
+                app.ui(ui);
+            });
+            out.textures_delta.clear();
+        }
     };
     let press = |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
     for _ in 0..3 {
@@ -683,12 +687,16 @@ fn shift_tab_hides_the_panels_but_not_the_toolbar_or_the_control_bar() {
     app.session.execute("file.new", &json!({"width": 200, "height": 200})).unwrap();
     let ctx = egui::Context::default();
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 850.0));
+    // Then the keys let go, or the next press would be the repeat of a held one.
     let run = |app: &mut LocalvectorApp, events: Vec<egui::Event>| {
-        let mut out = ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), ..Default::default() }, |ui| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        });
-        out.textures_delta.clear();
+        let up = crate::test_window::let_go(&events);
+        for events in std::iter::once(events).chain((!up.is_empty()).then_some(up)) {
+            let mut out = ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), ..Default::default() }, |ui| {
+                app.logic(ui.ctx());
+                app.ui(ui);
+            });
+            out.textures_delta.clear();
+        }
     };
     let press = |modifiers| egui::Event::Key { key: Key::Tab, physical_key: None, pressed: true, repeat: false, modifiers };
     let shown = |app: &LocalvectorApp| (app.ui.dock, app.ui.toolbar, app.ui.control_bar);
@@ -746,12 +754,16 @@ fn tab_shows_again_only_the_bars_it_hid() {
     app.session.execute("file.new", &json!({"width": 200, "height": 200})).unwrap();
     let ctx = egui::Context::default();
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 850.0));
+    // Then the keys let go, or the next press would be the repeat of a held one.
     let run = |app: &mut LocalvectorApp, events: Vec<egui::Event>| {
-        let mut out = ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), ..Default::default() }, |ui| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        });
-        out.textures_delta.clear();
+        let up = crate::test_window::let_go(&events);
+        for events in std::iter::once(events).chain((!up.is_empty()).then_some(up)) {
+            let mut out = ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), ..Default::default() }, |ui| {
+                app.logic(ui.ctx());
+                app.ui(ui);
+            });
+            out.textures_delta.clear();
+        }
     };
     let press = |modifiers| egui::Event::Key { key: Key::Tab, physical_key: None, pressed: true, repeat: false, modifiers };
     let tab = |app: &mut LocalvectorApp, modifiers| {
