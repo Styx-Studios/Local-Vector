@@ -2648,6 +2648,10 @@ digits	Malayalam	Malajalam
 	Don't Save	Nemoj sačuvati
 	Your changes will be lost if you don't save them.	Vaše promjene će biti izgubljene ako ih ne sačuvate.
 	Something is still being edited. Finish or cancel it, then close.	Nešto se još uređuje. Završite ili otkažite, pa zatvorite.
+	Wait for the work in progress to finish first; the update restarts the app.	Prvo sačekajte da se završi rad u toku; ažuriranje ponovo pokreće aplikaciju.
+	Save or close your documents first; the update restarts the app.	Prvo sačuvajte ili zatvorite dokumente; ažuriranje ponovo pokreće aplikaciju.
+	Finish what you are editing first; the update restarts the app.	Prvo završite ono što uređujete; ažuriranje ponovo pokreće aplikaciju.
+	Answer the open dialog first; the update restarts the app.	Prvo odgovorite na otvoreni dijalog; ažuriranje ponovo pokreće aplikaciju.
 	< 1 sec	< 1 sek.
 	[Unnamed]	[Bez naziva]
 	Amount:	Količina:

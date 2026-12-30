@@ -3710,6 +3710,10 @@ digits	Malayalam	Malayalam
 	Your browser downloads the files (several as one .zip).	Votre navigateur télécharge les fichiers (plusieurs dans un seul .zip).
 	Your changes will be lost if you don't save them.	Vos modifications seront perdues si vous ne les enregistrez pas.
 	Something is still being edited. Finish or cancel it, then close.	Une modification est encore en cours. Terminez-la ou annulez-la, puis fermez.
+	Wait for the work in progress to finish first; the update restarts the app.	Attendez d'abord la fin du travail en cours ; la mise à jour redémarre l'application.
+	Save or close your documents first; the update restarts the app.	Enregistrez ou fermez d'abord vos documents ; la mise à jour redémarre l'application.
+	Finish what you are editing first; the update restarts the app.	Terminez d'abord la modification en cours ; la mise à jour redémarre l'application.
+	Answer the open dialog first; the update restarts the app.	Répondez d'abord à la boîte de dialogue ouverte ; la mise à jour redémarre l'application.
 	Zig Zag…	Zigzag…
 	Zoom In	Zoom avant
 	Zoom Out	Zoom arrière

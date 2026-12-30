@@ -3331,6 +3331,10 @@ mark-style	Japanese	일본식
 	Your browser downloads the files (several as one .zip).	브라우저가 파일을 다운로드합니다(여러 개는 하나의 .zip으로).
 	Your changes will be lost if you don't save them.	저장하지 않으면 변경 사항이 사라집니다.
 	Something is still being edited. Finish or cancel it, then close.	아직 편집 중인 항목이 있습니다. 완료하거나 취소한 후 닫으세요.
+	Wait for the work in progress to finish first; the update restarts the app.	먼저 진행 중인 작업이 끝날 때까지 기다리세요. 업데이트하면 앱이 다시 시작됩니다.
+	Save or close your documents first; the update restarts the app.	먼저 문서를 저장하거나 닫으세요. 업데이트하면 앱이 다시 시작됩니다.
+	Finish what you are editing first; the update restarts the app.	먼저 편집 중인 작업을 마치세요. 업데이트하면 앱이 다시 시작됩니다.
+	Answer the open dialog first; the update restarts the app.	먼저 열려 있는 대화 상자에 응답하세요. 업데이트하면 앱이 다시 시작됩니다.
 	Zoom Tool	확대/축소 도구
 	Zoom to Selection	선택 항목에 맞춰 확대/축소
 	Zoom with Mouse Wheel	마우스 휠로 확대/축소

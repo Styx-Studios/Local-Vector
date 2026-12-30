@@ -3755,6 +3755,10 @@ digits	Malayalam	Malayalam
 	Your browser downloads the files (several as one .zip).	Il browser scarica i file (se sono più di uno, in un unico .zip).
 	Your changes will be lost if you don't save them.	Se non le salvi, le modifiche andranno perse.
 	Something is still being edited. Finish or cancel it, then close.	C'è ancora una modifica in corso. Completala o annullala, poi chiudi.
+	Wait for the work in progress to finish first; the update restarts the app.	Attendi prima la fine del lavoro in corso; l'aggiornamento riavvia l'app.
+	Save or close your documents first; the update restarts the app.	Salva o chiudi prima i tuoi documenti; l'aggiornamento riavvia l'app.
+	Finish what you are editing first; the update restarts the app.	Completa prima ciò che stai modificando; l'aggiornamento riavvia l'app.
+	Answer the open dialog first; the update restarts the app.	Rispondi prima alla finestra di dialogo aperta; l'aggiornamento riavvia l'app.
 	Zig Zag…	Zig-zag…
 	Zoom In	Ingrandisci
 	Zoom Out	Riduci

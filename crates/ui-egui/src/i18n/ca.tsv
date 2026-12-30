@@ -4688,6 +4688,10 @@ digits	Malayalam	Malaiàlam
 	Your browser downloads the files (several as one .zip).	El navegador baixa els fitxers (diversos en un sol .zip).
 	Your changes will be lost if you don't save them.	Si no els deseu, es perdran els canvis.
 	Something is still being edited. Finish or cancel it, then close.	Encara s'està editant alguna cosa. Acabeu-ho o cancel·leu-ho i després tanqueu.
+	Wait for the work in progress to finish first; the update restarts the app.	Primer espereu que acabi la feina en curs; l'actualització reinicia l'aplicació.
+	Save or close your documents first; the update restarts the app.	Primer deseu o tanqueu els documents; l'actualització reinicia l'aplicació.
+	Finish what you are editing first; the update restarts the app.	Primer acabeu el que esteu editant; l'actualització reinicia l'aplicació.
+	Answer the open dialog first; the update restarts the app.	Primer responeu al diàleg obert; l'actualització reinicia l'aplicació.
 	Zig Zag…	Ziga-zaga…
 	Zoom	Zoom
 	Zoom In	Amplia

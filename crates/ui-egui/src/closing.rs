@@ -1,7 +1,7 @@
 //! What a close would lose, and what is written when there is no time to ask.
 //!
 //! An update closes the app through the normal path, whose question covers the documents alone, so
-//! it waits while anything else would go too ([`LocalvectorApp::holds_open_work`]). The end of the
+//! it waits while anything else would go too ([`LocalvectorApp::open_work`]). The end of the
 //! Windows session asks nothing at all: what can be written then is written
 //! ([`LocalvectorApp::save_for_session_end`]).
 
@@ -135,14 +135,26 @@ impl LocalvectorApp {
     /// in a bounded time or is on the screen for the person to end: what can stay for good out of
     /// sight is not here, or an update would never install and nobody would know why. What a close
     /// loses all the same is in `AGENTS.md`.
-    pub(crate) fn holds_open_work(&mut self, ctx: &egui::Context, now: Instant) -> bool {
+    ///
+    /// → what to do about it, for the person who asked for the update, in the UI language.
+    pub(crate) fn open_work(&mut self, ctx: &egui::Context, now: Instant) -> Option<&'static str> {
         let says = self.background_work();
         let working = self.closing.progress.moving(says, now);
         // A drag or a slider; text in a field, which the click on the card takes the keyboard from.
         let hands = ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused();
         // A drag on the canvas, or a preview not applied yet.
         let drawing = self.session.in_interaction() || (self.session.tool_busy() && self.session.pointer_held());
-        crate::unsaved::any_dirty(self) || working || hands || drawing || self.is_asking() || self.controlled()
+        if self.is_asking() {
+            Some(tl!("Answer the open dialog first; the update restarts the app."))
+        } else if hands || drawing {
+            Some(tl!("Finish what you are editing first; the update restarts the app."))
+        } else if unsaved::any_dirty(self) {
+            Some(tl!("Save or close your documents first; the update restarts the app."))
+        } else if working || self.controlled() {
+            Some(tl!("Wait for the work in progress to finish first; the update restarts the app."))
+        } else {
+            None
+        }
     }
 
     /// A person closes `what`, with a key, a menu, a button of the window or the system. It runs at the

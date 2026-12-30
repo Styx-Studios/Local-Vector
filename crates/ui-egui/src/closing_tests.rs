@@ -333,7 +333,32 @@ fn a_panic_in_the_preferences_does_not_lose_the_copies() {
 
 /// Whether the card of an update may close the app now.
 fn can_close(app: &mut LocalvectorApp) -> bool {
-    !app.holds_open_work(&egui::Context::default(), Instant::now())
+    app.open_work(&egui::Context::default(), Instant::now()).is_none()
+}
+
+/// The card says what holds the update, not that something does.
+#[test]
+fn the_card_says_what_to_do_first() {
+    let says = |app: &mut LocalvectorApp| app.open_work(&egui::Context::default(), Instant::now()).unwrap_or_default();
+    let mut app = saved_app(Services::default());
+    app.synthetic.push(Event::Text("a".into()));
+    assert!(says(&mut app).starts_with("Wait for the work in progress"));
+    rectangle(&mut app);
+    assert!(says(&mut app).starts_with("Save or close your documents"));
+    app.session.begin_interaction("Move").unwrap();
+    assert!(says(&mut app).starts_with("Finish what you are editing"));
+    app.ui.dialog = Some(Dialog::new("newDocument", json!({})));
+    assert!(says(&mut app).starts_with("Answer the open dialog"));
+}
+
+/// The card shows the sentence as it gets it: it comes in the person's language.
+#[test]
+fn the_sentence_of_the_card_is_translated() {
+    let mut window = Window::new();
+    window.app.run("prefs.set", json!({"key": "interfaceLanguage", "value": "pt-br"})).unwrap();
+    window.frame(vec![]);
+    let held_by = window.app.open_work(&window.ctx, Instant::now()).unwrap();
+    assert!(held_by.starts_with("Salve ou feche"), "{held_by}");
 }
 
 /// An app with a saved document.
@@ -421,7 +446,7 @@ fn an_update_waits_for_a_held_button_and_for_text_being_typed() {
             }
         });
         out.textures_delta.clear();
-        app.holds_open_work(&ctx, Instant::now())
+        app.open_work(&ctx, Instant::now()).is_some()
     };
     assert!(pass(vec![Event::PointerMoved(at), press(true)], false), "a button is down");
     assert!(!pass(vec![press(false)], false), "let go, as on the card's own button");
@@ -793,7 +818,7 @@ fn a_save_that_fails_brings_the_question_back() {
 #[test]
 fn the_card_is_told_about_open_work() {
     let mut window = Window::new();
-    assert!(window.app.holds_open_work(&window.ctx, Instant::now()), "the rectangle isn't saved");
+    assert!(window.app.open_work(&window.ctx, Instant::now()).is_some(), "the rectangle isn't saved");
     window.app.session.doc_mut().unwrap().mark_saved();
-    assert!(!window.app.holds_open_work(&window.ctx, Instant::now()));
+    assert!(window.app.open_work(&window.ctx, Instant::now()).is_none());
 }

@@ -3600,6 +3600,10 @@ digits	Malayalam	马拉雅拉姆数字
 	Your browser downloads the files (several as one .zip).	浏览器会下载这些文件 (多个文件打包为一个 .zip)。
 	Your changes will be lost if you don't save them.	如果不存储，你的更改将会丢失。
 	Something is still being edited. Finish or cancel it, then close.	仍有内容正在编辑。请先完成或取消编辑，然后再关闭。
+	Wait for the work in progress to finish first; the update restarts the app.	请先等待进行中的工作完成；更新会重新启动应用。
+	Save or close your documents first; the update restarts the app.	请先保存或关闭文档；更新会重新启动应用。
+	Finish what you are editing first; the update restarts the app.	请先完成正在进行的编辑；更新会重新启动应用。
+	Answer the open dialog first; the update restarts the app.	请先处理已打开的对话框；更新会重新启动应用。
 	Zig Zag…	锯齿化…
 	Zoom In	放大
 	Zoom Out	缩小

@@ -2466,6 +2466,10 @@ digits	Malayalam	Malayalam
 	Don't Save	Jangan Simpan
 	Your changes will be lost if you don't save them.	Perubahan Anda akan hilang jika tidak disimpan.
 	Something is still being edited. Finish or cancel it, then close.	Masih ada yang sedang diedit. Selesaikan atau batalkan, lalu tutup.
+	Wait for the work in progress to finish first; the update restarts the app.	Tunggu dahulu hingga pekerjaan yang sedang berjalan selesai; pembaruan memulai ulang aplikasi.
+	Save or close your documents first; the update restarts the app.	Simpan atau tutup dokumen Anda dahulu; pembaruan memulai ulang aplikasi.
+	Finish what you are editing first; the update restarts the app.	Selesaikan dahulu yang sedang Anda edit; pembaruan memulai ulang aplikasi.
+	Answer the open dialog first; the update restarts the app.	Jawab dialog yang terbuka dahulu; pembaruan memulai ulang aplikasi.
 	< 1 sec	< 1 detik
 	[Unnamed]	[Tanpa nama]
 	Amount:	Jumlah:

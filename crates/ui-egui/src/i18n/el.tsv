@@ -3959,6 +3959,10 @@ digits	Malayalam	Μαλαγιάλαμ
 	Your browser downloads the files (several as one .zip).	Το πρόγραμμα περιήγησης κατεβάζει τα αρχεία (πολλά μαζί ως ένα .zip).
 	Your changes will be lost if you don't save them.	Οι αλλαγές σας θα χαθούν αν δεν τις αποθηκεύσετε.
 	Something is still being edited. Finish or cancel it, then close.	Κάτι βρίσκεται ακόμα υπό επεξεργασία. Ολοκληρώστε ή ακυρώστε την επεξεργασία και μετά κλείστε.
+	Wait for the work in progress to finish first; the update restarts the app.	Περιμένετε πρώτα να ολοκληρωθεί η εργασία σε εξέλιξη· η ενημέρωση επανεκκινεί την εφαρμογή.
+	Save or close your documents first; the update restarts the app.	Αποθηκεύστε ή κλείστε πρώτα τα έγγραφά σας· η ενημέρωση επανεκκινεί την εφαρμογή.
+	Finish what you are editing first; the update restarts the app.	Ολοκληρώστε πρώτα αυτό που επεξεργάζεστε· η ενημέρωση επανεκκινεί την εφαρμογή.
+	Answer the open dialog first; the update restarts the app.	Απαντήστε πρώτα στο ανοιχτό παράθυρο διαλόγου· η ενημέρωση επανεκκινεί την εφαρμογή.
 	Zig Zag…	Ζιγκ-ζαγκ…
 	Zoom to Selection	Ζουμ στην επιλογή
 	Zoom with Mouse Wheel	Ζουμ με τον τροχό του ποντικιού

@@ -2588,6 +2588,10 @@ digits	Malayalam	Malajalam
 	Don't Save	Nie zapisuj
 	Your changes will be lost if you don't save them.	Jeśli ich nie zapiszesz, zmiany zostaną utracone.
 	Something is still being edited. Finish or cancel it, then close.	Coś jest jeszcze edytowane. Zakończ lub anuluj edycję, a potem zamknij.
+	Wait for the work in progress to finish first; the update restarts the app.	Najpierw poczekaj na zakończenie trwającej pracy; aktualizacja uruchamia aplikację ponownie.
+	Save or close your documents first; the update restarts the app.	Najpierw zapisz lub zamknij dokumenty; aktualizacja uruchamia aplikację ponownie.
+	Finish what you are editing first; the update restarts the app.	Najpierw zakończ bieżącą edycję; aktualizacja uruchamia aplikację ponownie.
+	Answer the open dialog first; the update restarts the app.	Najpierw odpowiedz w otwartym oknie dialogowym; aktualizacja uruchamia aplikację ponownie.
 	< 1 sec	< 1 s
 	[Unnamed]	[Bez nazwy]
 	Amount:	Wartość:

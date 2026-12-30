@@ -3639,6 +3639,10 @@ digits	Malayalam	Malayalam
 	Your browser downloads the files (several as one .zip).	Webbläsaren hämtar filerna (flera som en .zip).
 	Your changes will be lost if you don't save them.	Dina ändringar går förlorade om du inte sparar dem.
 	Something is still being edited. Finish or cancel it, then close.	Något redigeras fortfarande. Slutför eller avbryt det och stäng sedan.
+	Wait for the work in progress to finish first; the update restarts the app.	Vänta först tills det pågående arbetet är klart; uppdateringen startar om appen.
+	Save or close your documents first; the update restarts the app.	Spara eller stäng först dina dokument; uppdateringen startar om appen.
+	Finish what you are editing first; the update restarts the app.	Slutför först det du håller på att redigera; uppdateringen startar om appen.
+	Answer the open dialog first; the update restarts the app.	Svara först i den öppna dialogrutan; uppdateringen startar om appen.
 	Zig Zag…	Sicksack…
 	Zoom In	Zooma in
 	Zoom Out	Zooma ut

@@ -2679,6 +2679,10 @@ digits	Malayalam	Malajálamské
 	Don't Save	Neukládat
 	Your changes will be lost if you don't save them.	Pokud změny neuložíte, budou ztraceny.
 	Something is still being edited. Finish or cancel it, then close.	Něco se ještě upravuje. Dokončete nebo zrušte úpravu a pak zavřete.
+	Wait for the work in progress to finish first; the update restarts the app.	Nejprve počkejte na dokončení probíhající práce; aktualizace aplikaci restartuje.
+	Save or close your documents first; the update restarts the app.	Nejprve uložte nebo zavřete své dokumenty; aktualizace aplikaci restartuje.
+	Finish what you are editing first; the update restarts the app.	Nejprve dokončete rozpracovanou úpravu; aktualizace aplikaci restartuje.
+	Answer the open dialog first; the update restarts the app.	Nejprve odpovězte v otevřeném dialogu; aktualizace aplikaci restartuje.
 	< 1 sec	< 1 s
 	[Unnamed]	[Bez názvu]
 	Amount:	Míra:

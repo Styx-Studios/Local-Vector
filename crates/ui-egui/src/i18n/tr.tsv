@@ -3529,6 +3529,10 @@ digits	Malayalam	Malayalam
 	Your browser downloads the files (several as one .zip).	Tarayıcınız dosyaları indirir (birkaç tanesi tek bir .zip olarak).
 	Your changes will be lost if you don't save them.	Kaydetmezseniz değişiklikleriniz kaybolacaktır.
 	Something is still being edited. Finish or cancel it, then close.	Bir şey hâlâ düzenleniyor. Tamamlayın veya iptal edin, sonra kapatın.
+	Wait for the work in progress to finish first; the update restarts the app.	Önce süren işin bitmesini bekleyin; güncelleme uygulamayı yeniden başlatır.
+	Save or close your documents first; the update restarts the app.	Önce belgelerinizi kaydedin veya kapatın; güncelleme uygulamayı yeniden başlatır.
+	Finish what you are editing first; the update restarts the app.	Önce düzenlemekte olduğunuz şeyi tamamlayın; güncelleme uygulamayı yeniden başlatır.
+	Answer the open dialog first; the update restarts the app.	Önce açık iletişim kutusunu yanıtlayın; güncelleme uygulamayı yeniden başlatır.
 	Zig Zag…	Zig Zag…
 	Zoom In	Yakınlaştır
 	Zoom Out	Uzaklaştır

@@ -130,9 +130,12 @@ pub(crate) fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
     {
         let asking = app.is_asking();
         // The restart helper is scheduled before the app closes, so no update starts over open work.
-        let can_close = app.updates_rt.updater.is_some() && !app.holds_open_work(ctx, std::time::Instant::now());
+        if app.updates_rt.updater.is_none() {
+            return;
+        }
+        let held_by = app.open_work(ctx, std::time::Instant::now());
         let Some(updater) = &mut app.updates_rt.updater else { return };
-        match updater.show_if(ctx, can_close) {
+        match updater.show_unless(ctx, held_by) {
             Action::OpenUrl(url) => app.open_url(&url),
             Action::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             Action::None => {}
