@@ -12,8 +12,10 @@ use std::time::{Duration, Instant};
 use localvector_engine::cmd::recovery::{self, RecoveryJob};
 use localvector_engine::file_access::ScopeHandle;
 use localvector_engine::guard::catch_panic;
+use serde_json::{Map, Value};
 
-use crate::LocalvectorApp;
+use crate::state::Dialog;
+use crate::{LocalvectorApp, unsaved};
 
 /// How long background work that reports nothing new still holds an update. It should end by itself;
 /// a printer driver or a network folder that never answers must not hold every update from then on.
@@ -34,6 +36,65 @@ const FOLDER_FIRST: Duration = Duration::from_millis(200);
 pub(crate) struct Closing {
     progress: Progress,
     copies: LastCopies,
+    asked: Option<Asked>,
+    dialog: DialogWatch,
+}
+
+/// Most dialogs, one waiting behind another, that a close puts aside.
+const MAX_DIALOGS: usize = 100;
+
+/// What a person asked to close.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Close {
+    /// The document with this uid.
+    Document(u64),
+    All,
+    App,
+}
+
+/// A close on its way: it runs at the end of a pass, after what was being typed is in the document.
+struct Asked {
+    what: Close,
+    /// The field that had the keyboard gave it up, in a pass that drew it since.
+    let_go: bool,
+}
+
+/// The open dialog as it came up, to tell whether the person changed anything in it.
+#[derive(Default)]
+struct DialogWatch {
+    kind: String,
+    first: Map<String, Value>,
+    touched: bool,
+}
+
+/// Whether field `key` of a dialog holds something to lose: not what the app keeps there for itself,
+/// nor how the dialog is being looked at.
+fn is_an_answer(key: &str) -> bool {
+    !key.starts_with("__") && !matches!(key, "tab" | "section" | "category" | "search" | "filter" | "page" | "preview" | "view")
+}
+
+impl DialogWatch {
+    /// After a pass: until a `hand` touches it, what changes in a dialog is the app still filling it in.
+    fn note(&mut self, dialog: Option<&Dialog>, hand: bool) {
+        let Some(d) = dialog else {
+            *self = Self::default();
+            return;
+        };
+        if self.kind != d.kind {
+            *self = Self { kind: d.kind.clone(), first: d.fields.clone(), touched: false };
+            return;
+        }
+        self.touched |= hand;
+        if !self.touched && self.first != d.fields {
+            self.first.clone_from(&d.fields);
+        }
+    }
+
+    fn changed(&self, d: &Dialog) -> bool {
+        let answers =
+            |fields: &Map<String, Value>| fields.iter().filter(|(k, _)| is_an_answer(k)).map(|(k, v)| (k.clone(), v.clone())).collect::<Map<_, _>>();
+        self.kind == d.kind && answers(&self.first) != answers(&d.fields)
+    }
 }
 
 /// The background work as it was last seen, and since when it has said the same.
@@ -82,6 +143,103 @@ impl LocalvectorApp {
         // A drag on the canvas, or a preview not applied yet.
         let drawing = self.session.in_interaction() || (self.session.tool_busy() && self.session.pointer_held());
         crate::unsaved::any_dirty(self) || working || hands || drawing || self.is_asking() || self.controlled()
+    }
+
+    /// A person closes `what`, with a key, a menu, a button of the window or the system. It runs at the
+    /// end of this pass, or of the next one when a field has to take what was typed in it first. (A
+    /// command of the control channel closes at once: it answers for what it finds.)
+    pub(crate) fn person_closes(&mut self, what: Close) {
+        self.closing.asked = Some(Asked { what, let_go: false });
+    }
+
+    /// Whether closing the app has to wait for the end of the pass: something is begun, or not saved.
+    pub(crate) fn close_has_to_ask(&self, ctx: &egui::Context) -> bool {
+        ctx.text_edit_focused() || self.ui.dialog.is_some() || self.drag_under_way(ctx) || unsaved::any_dirty(self)
+    }
+
+    /// Before a pass draws anything: with a close on its way, the field being typed in gives up the
+    /// keyboard, and takes its text as after a click elsewhere.
+    pub(crate) fn begin_closing_pass(&mut self, ctx: &egui::Context) {
+        let Some(asked) = &mut self.closing.asked else { return };
+        asked.let_go = true;
+        if ctx.text_edit_focused() {
+            ctx.memory_mut(|m| {
+                if let Some(field) = m.focused() {
+                    m.surrender_focus(field);
+                }
+            });
+        }
+    }
+
+    /// After a pass drew everything: the close on its way.
+    pub(crate) fn end_closing_pass(&mut self, ctx: &egui::Context) {
+        let hand = ctx.input(|i| {
+            let by_hand = |e: &egui::Event| {
+                matches!(
+                    e,
+                    egui::Event::Key { pressed: true, .. }
+                        | egui::Event::PointerButton { pressed: true, .. }
+                        | egui::Event::Text(_)
+                        | egui::Event::Paste(_)
+                        | egui::Event::Cut
+                        | egui::Event::Ime(_)
+                        | egui::Event::MouseWheel { .. }
+                )
+            };
+            i.events.iter().any(by_hand)
+        });
+        self.closing.dialog.note(self.ui.dialog.as_ref(), hand);
+        let typing = ctx.text_edit_focused();
+        let Some(asked) = self.closing.asked.take_if(|asked| asked.let_go || !typing) else {
+            if self.closing.asked.is_some() {
+                ctx.request_repaint();
+            }
+            return;
+        };
+        crate::app_menus::close_all(self, ctx);
+        self.ui.palette_open = false;
+        if self.drag_under_way(ctx) || !self.put_dialog_aside() {
+            self.status(tl!("Something is still being edited. Finish or cancel it, then close."));
+            return;
+        }
+        let closed = match asked.what {
+            // Gone already: nothing left to do.
+            Close::Document(uid) => match self.session.documents().iter().position(|d| d.uid == uid) {
+                Some(i) => unsaved::close(self, i),
+                None => return,
+            },
+            Close::All => unsaved::close_all(self, "closeAll"),
+            Close::App => unsaved::close_all(self, "quit"),
+        };
+        if let Err(e) = closed {
+            self.status(e);
+        }
+        ctx.request_repaint();
+    }
+
+    /// Whether a drag on the canvas is being made: what it does is not in the document yet.
+    fn drag_under_way(&self, ctx: &egui::Context) -> bool {
+        let held = self.session.pointer_held() && ctx.input(|i| i.pointer.any_down());
+        held && (self.session.tool_busy() || self.session.in_interaction())
+    }
+
+    /// Cancels the open dialog, unless something was changed in it, or in the one it was opened over
+    /// → whether none is left.
+    fn put_dialog_aside(&mut self) -> bool {
+        let Some(d) = &self.ui.dialog else { return true };
+        // The question of the close before this one is asked again.
+        if d.kind != unsaved::KIND && (d.fields.contains_key(crate::dialogs::PARENT) || self.closing.dialog.changed(d)) {
+            return false;
+        }
+        // Closing one can bring up another that waited for its turn (the missing fonts of the next
+        // document), which nobody has touched.
+        for _ in 0..MAX_DIALOGS {
+            crate::dialogs::cancel(self);
+            if self.ui.dialog.is_none() {
+                return true;
+            }
+        }
+        false
     }
 
     /// Whether a dialog of the app or of the system, or the screen color sampler, waits for its answer.

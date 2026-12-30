@@ -156,6 +156,9 @@ mod tests {
         app.session.doc_mut().unwrap().path = Some("Poster.vectorcraft".into());
         assert!(crate::unsaved::confirm(&mut app).is_err());
         assert_eq!((app.session.documents().len(), app.session.doc().unwrap().is_dirty()), (1, true));
+        let asked = app.ui.dialog.take().expect("the question is back");
+        assert_eq!(asked.kind, crate::unsaved::KIND);
+        assert!(asked.str("reason").contains("the browser refused the download"), "{}", asked.str("reason"));
         // Once the download starts, the save counts.
         *started.borrow_mut() = true;
         save(&mut app, SaveMode::Save, &json!({}), false).unwrap();

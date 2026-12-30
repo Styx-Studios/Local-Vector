@@ -641,7 +641,6 @@ pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
     let mut reset = false;
     let mut discard = false;
     let mut alternate = false;
-
     let heading = (spec.heading)(&d);
     let revolves = revolve_gizmo::active(&d);
     if revolves {

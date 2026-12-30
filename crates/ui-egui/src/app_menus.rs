@@ -107,6 +107,14 @@ pub(crate) fn close_on_escape(app: &mut LocalvectorApp, ctx: &Context) {
     }
 }
 
+/// Closes every menu, egui's own too: a question comes up, and what it is about is the whole window.
+pub(crate) fn close_all(app: &mut LocalvectorApp, ctx: &Context) {
+    egui::Popup::close_all(ctx);
+    for row in MENUS {
+        (row.close)(app);
+    }
+}
+
 #[cfg(test)]
 #[path = "app_menus_tests.rs"]
 mod tests;

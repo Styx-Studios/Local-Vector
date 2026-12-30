@@ -2465,6 +2465,7 @@ digits	Malayalam	Malayalam
 	Do you want to save the changes you made to “{name}”?	Vil du gemme de ændringer, du har foretaget i »{name}«?
 	Don't Save	Gem ikke
 	Your changes will be lost if you don't save them.	Dine ændringer går tabt, hvis du ikke gemmer dem.
+	Something is still being edited. Finish or cancel it, then close.	Noget er stadig ved at blive redigeret. Afslut eller annuller det, og luk derefter.
 	< 1 sec	< 1 sek
 	[Unnamed]	[Unavngiven]
 	Amount:	Mængde:

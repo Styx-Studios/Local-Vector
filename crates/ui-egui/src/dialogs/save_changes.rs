@@ -5,8 +5,12 @@ use super::DialogSpec;
 
 pub(super) const SPEC: DialogSpec = DialogSpec {
     heading: |d| crate::i18n::fmt(tl!("Do you want to save the changes you made to “{name}”?"), &[("name", &d.str("name"))]),
-    body: |_, ui, _| {
+    body: |_, ui, d| {
         let t = crate::theme::Tokens::get(ui.ctx());
+        let reason = d.str("reason");
+        if !reason.is_empty() {
+            ui.label(egui::RichText::new(reason).color(t.error));
+        }
         ui.label(egui::RichText::new(tl!("Your changes will be lost if you don't save them.")).color(t.text_dim));
         false
     },

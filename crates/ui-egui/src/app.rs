@@ -332,11 +332,10 @@ impl LocalvectorApp {
             if self.file_sheet_open() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.status(picks::busy());
-            } else if unsaved::any_dirty(self) {
+            } else if self.close_has_to_ask(ctx) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                if let Err(e) = unsaved::close_all(self, "quit") {
-                    self.status(e);
-                }
+                self.person_closes(crate::closing::Close::App);
+                ctx.request_repaint();
             } else {
                 // Quitting with nothing unsaved: no copies to leave behind.
                 localvector_engine::cmd::recovery::forget_all(&mut self.session);
@@ -533,6 +532,7 @@ impl LocalvectorApp {
         // A command run by a menu, panel or dialog in this pass may have queued its text copy
         // after the UI phase's input flush. Publish it now for the same reason as there.
         self.flush_clipboard_out(&ctx);
+        self.end_closing_pass(&ctx);
         if opening::long_operation_busy(self) {
             ctx.set_cursor_icon(egui::CursorIcon::Progress);
         }

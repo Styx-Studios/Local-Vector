@@ -2622,6 +2622,7 @@ digits	Malayalam	Malajalam
 	Do you want to save the changes you made to “{name}”?	Haluatko tallentaa asiakirjaan ”{name}” tekemäsi muutokset?
 	Don't Save	Älä tallenna
 	Your changes will be lost if you don't save them.	Muutokset menetetään, jos niitä ei tallenneta.
+	Something is still being edited. Finish or cancel it, then close.	Jotain muokataan vielä. Viimeistele tai peruuta muokkaus ja sulje sitten.
 	< 1 sec	< 1 s
 	[Unnamed]	[Nimetön]
 	Amount:	Määrä:

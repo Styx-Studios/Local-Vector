@@ -366,7 +366,10 @@ fn a_tabs_close_box_sits_where_the_platform_puts_it() {
     crate::theme::install_fonts(&ctx);
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 200.0));
     let frame = |app: &mut crate::LocalvectorApp, events: Vec<egui::Event>| {
-        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| super::doc_tabs(app, ui));
+        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
+            super::doc_tabs(app, ui);
+            app.end_closing_pass(ui.ctx());
+        });
         out.textures_delta.clear();
         let mut titles = vec![];
         for c in &out.shapes {
@@ -1257,7 +1260,10 @@ fn sync_window_title_sends_only_on_change() {
 fn artboard_document_tabs_frame(app: &mut crate::LocalvectorApp, ctx: &egui::Context, events: Vec<egui::Event>) -> Vec<egui::Rect> {
     app.sync_views();
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 700.0));
-    let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| super::doc_tabs(app, ui));
+    let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
+        super::doc_tabs(app, ui);
+        app.end_closing_pass(ui.ctx());
+    });
     out.textures_delta.clear();
     let mut titles: Vec<_> = out
         .shapes

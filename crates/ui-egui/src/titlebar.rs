@@ -5,7 +5,6 @@
 //! under the system's transparent title bar and only its [`drag_area`] is used.
 
 use egui::{CursorIcon, Id, LayerId, Order, PointerButton, Rect, ResizeDirection, Sense, Stroke, Ui, ViewportCommand, pos2, vec2};
-use serde_json::json;
 
 use crate::LocalvectorApp;
 use crate::theme::Tokens;
@@ -104,9 +103,7 @@ pub fn caption_buttons(app: &mut LocalvectorApp, ui: &mut Ui, bar: Rect) {
     match clicked {
         Some(Caption::Minimize) => ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true)),
         Some(Caption::Maximize) => toggle_maximize(ui.ctx()),
-        Some(Caption::Close) => {
-            app.run("app.quit", json!({})).ok();
-        }
+        Some(Caption::Close) => app.person_closes(crate::closing::Close::App),
         None => {}
     }
 }
@@ -212,6 +209,7 @@ mod tests {
             let mut out = self.ctx.run_ui(input, |ui| {
                 crate::chrome::app_bar(app, ui);
                 resize_zones(ui);
+                app.end_closing_pass(ui.ctx());
             });
             out.textures_delta.clear();
             out

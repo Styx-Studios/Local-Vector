@@ -116,8 +116,8 @@ pub fn doc_tabs(app: &mut LocalvectorApp, ui: &mut Ui) {
         });
     }
     if let Some(i) = close {
-        if let Err(e) = crate::unsaved::close(app, i) {
-            app.status(e);
+        if let Some(uid) = app.session.documents().get(i).map(|d| d.uid) {
+            app.person_closes(crate::closing::Close::Document(uid));
         }
     } else if let Some(i) = activate {
         show_document(app, i);

@@ -12,7 +12,7 @@ use localvector_engine::cmd::recovery::{FolderStore, Lock, MemoryStore, Recovery
 use localvector_testkit::TestDir;
 use serde_json::{Value, json};
 
-use super::{Progress, STUCK};
+use super::{Close, Progress, STUCK};
 use crate::state::Dialog;
 use crate::test_window::Window;
 use crate::tests_picks::off_the_ui_thread;
@@ -648,6 +648,145 @@ fn the_first_frame_takes_the_update_lock_under_a_dialog_too() {
     window.app.ui.dialog = Some(Dialog::new("newDocument", json!({})));
     let _found = window.check();
     assert!(window.app.is_asking() && window.holds_the_update_lock());
+}
+
+const UNFINISHED: &str = "Something is still being edited. Finish or cancel it, then close.";
+
+fn dialog(window: &Window) -> Option<&str> {
+    window.app.ui.dialog.as_ref().map(|d| d.kind.as_str())
+}
+
+fn saved(window: &mut Window) {
+    window.app.session.doc_mut().unwrap().mark_saved();
+}
+
+/// The document counts as saved, but a name is still in its field: it is taken first, and then the close
+/// has something to ask about.
+#[test]
+fn a_close_takes_what_is_being_typed_first() {
+    let closes: [fn(&mut Window); 2] = [
+        |window| assert!(!window.close(), "the window goes with the name"),
+        |window| {
+            window.app.person_closes(Close::All);
+            window.frame(vec![]);
+            window.frame(vec![]);
+        },
+    ];
+    for close in closes {
+        let mut window = Window::new();
+        let id = window.app.session.active().unwrap().doc.layers[0].id.0;
+        window.app.run("window.panel", json!({"panel": "layers"})).unwrap();
+        window.frame(vec![]);
+        window.ctx.data_mut(|d| d.insert_temp(egui::Id::unique("layers-rename"), (id, String::new())));
+        for _ in 0..3 {
+            window.frame(vec![]);
+        }
+        assert!(window.ctx.text_edit_focused(), "the name is being typed");
+        saved(&mut window);
+        window.frame(vec![Event::Text("Sky".into())]);
+        close(&mut window);
+        assert_eq!(dialog(&window), Some(crate::unsaved::KIND));
+        let name = window.app.session.active().unwrap().doc.layers[0].name.clone().unwrap_or_default();
+        assert!(name.contains("Sky"), "{name}");
+    }
+}
+
+/// What was set in a dialog is not in the document yet: it stays up. One just looked at is cancelled.
+#[test]
+fn a_close_does_not_drop_what_was_set_in_a_dialog() {
+    for changed in [true, false] {
+        let mut window = Window::new();
+        window.app.ui.dialog = Some(Dialog::new("newDocument", json!({})));
+        for _ in 0..3 {
+            window.frame(vec![]);
+        }
+        // A hand on the keyboard: from here on what changes is the person's.
+        window.press(Key::F20, Modifiers::NONE);
+        assert_eq!(dialog(&window), Some("newDocument"));
+        if changed {
+            window.app.ui.dialog.as_mut().unwrap().fields.insert("name".into(), json!("Poster of mine"));
+        }
+        assert!(!window.close(), "the rectangle isn't saved either");
+        if changed {
+            assert_eq!(window.app.ui.dialog.as_ref().map(|d| d.str("name")).as_deref(), Some("Poster of mine"));
+            assert_eq!(window.app.ui.status, UNFINISHED);
+        } else {
+            assert_eq!(dialog(&window), Some(crate::unsaved::KIND));
+        }
+    }
+}
+
+/// Nothing to ask about: a dialog nobody touched holds no close.
+#[test]
+fn a_close_with_nothing_begun_goes_on() {
+    let mut window = Window::new();
+    saved(&mut window);
+    window.app.ui.dialog = Some(Dialog::new("newDocument", json!({})));
+    for _ in 0..3 {
+        window.frame(vec![]);
+    }
+    window.close();
+    assert_eq!((dialog(&window), window.app.ui.status.as_str()), (None, "quit"));
+    assert!(window.close(), "the host closes it, and nothing holds it");
+}
+
+#[test]
+fn a_close_puts_open_menus_aside() {
+    let mut window = Window::new();
+    window.app.ui.tools_drawer = true;
+    window.app.ui.palette_open = true;
+    for _ in 0..3 {
+        window.frame(vec![]);
+    }
+    assert!(!window.close());
+    assert!(!window.app.ui.tools_drawer && !window.app.ui.palette_open);
+    assert_eq!(dialog(&window), Some(crate::unsaved::KIND));
+}
+
+/// Alt+F4 in the middle of a drag: what it draws is not in the document yet.
+#[test]
+fn a_close_waits_for_the_drag_on_the_canvas() {
+    let mut window = Window::new();
+    saved(&mut window);
+    window.app.select_tool("rectangle");
+    let at = |x: f32| Pos2::new(500.0 + x, 400.0 + x);
+    let button = |x, pressed| Event::PointerButton { pos: at(x), button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    window.frame(vec![Event::PointerMoved(at(0.0))]);
+    window.frame(vec![button(0.0, true)]);
+    for x in [20.0, 40.0] {
+        window.frame(vec![Event::PointerMoved(at(x))]);
+    }
+    assert!(!window.close());
+    assert_eq!((dialog(&window), window.app.ui.status.as_str()), (None, UNFINISHED));
+    window.frame(vec![button(40.0, false)]);
+    window.frame(vec![]);
+    assert!(!window.close(), "the rectangle it drew isn't saved");
+    assert_eq!(dialog(&window), Some(crate::unsaved::KIND));
+}
+
+/// The disk refuses the file: the question is back and says why, and nothing closed.
+#[test]
+fn a_save_that_fails_brings_the_question_back() {
+    let mut window = Window::new();
+    let refuses = Arc::new(AtomicBool::new(true));
+    let disk = refuses.clone();
+    let write = move |_: &str, _: &[u8]| if disk.load(Ordering::SeqCst) { Err("the disk is full".to_string()) } else { Ok(()) };
+    window.app.services.write = Some(Box::new(write));
+    window.app.session.doc_mut().unwrap().path = Some("/docs/Poster.vectorcraft".into());
+    assert!(!window.close());
+    for _ in 0..2 {
+        assert!(crate::dialogs::confirm(&mut window.app).is_err());
+        window.frame(vec![]);
+        let d = window.app.ui.dialog.as_ref().expect("the question is back");
+        assert_eq!(d.kind, crate::unsaved::KIND);
+        let reason = d.str("reason");
+        assert!(reason.contains("Poster.vectorcraft") && reason.contains("the disk is full"), "{reason}");
+        assert!(window.app.ui.told.is_empty(), "said once");
+        assert_eq!(window.app.session.documents().len(), 1);
+    }
+    refuses.store(false, Ordering::SeqCst);
+    crate::dialogs::confirm(&mut window.app).unwrap();
+    assert_eq!((window.app.session.documents().len(), window.app.ui.status.as_str()), (0, "quit"));
 }
 
 /// The card's button, over open work: nothing is installed.

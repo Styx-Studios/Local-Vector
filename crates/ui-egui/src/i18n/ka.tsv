@@ -2355,6 +2355,7 @@ digits	Malayalam	მალაიალამური
 	Do you want to save the changes you made to “{name}”?	შევინახო „{name}“-ში შეტანილი ცვლილებები?
 	Don't Save	არ შეინახო
 	Your changes will be lost if you don't save them.	თუ ცვლილებებს არ შეინახავთ, ისინი დაიკარგება.
+	Something is still being edited. Finish or cancel it, then close.	რაღაც ჯერ კიდევ რედაქტირდება. დაასრულეთ ან გააუქმეთ, შემდეგ დახურეთ.
 	< 1 sec	< 1 წმ
 	[Unnamed]	[უსახელო]
 	Amount:	რაოდენობა:

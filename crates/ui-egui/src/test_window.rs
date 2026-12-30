@@ -43,7 +43,22 @@ impl Window {
     }
 
     pub(crate) fn frame(&mut self, events: Vec<Event>) {
-        let mut raw = egui::RawInput { events, screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, SCREEN)), ..Default::default() };
+        self.frame_of(egui::RawInput { events, ..Default::default() });
+    }
+
+    /// The system asks the window to close (Alt+F4, the taskbar), then two more frames → whether it does.
+    pub(crate) fn close(&mut self) -> bool {
+        let mut raw = egui::RawInput::default();
+        raw.viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+        let stays = self.frame_of(raw).contains(&egui::ViewportCommand::CancelClose);
+        self.frame(vec![]);
+        self.frame(vec![]);
+        !stays
+    }
+
+    /// A frame of `raw` → what it asks of the window.
+    fn frame_of(&mut self, mut raw: egui::RawInput) -> Vec<egui::ViewportCommand> {
+        raw.screen_rect = Some(egui::Rect::from_min_size(Pos2::ZERO, SCREEN));
         self.app.raw_input_hook(&self.ctx, &mut raw);
         let app = &mut self.app;
         let mut out = self.ctx.run_ui(raw, |ui| {
@@ -51,6 +66,7 @@ impl Window {
             app.ui(ui);
         });
         out.textures_delta.clear();
+        out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.commands.clone()).unwrap_or_default()
     }
 
     /// Puts the card of an update up, unless it is.

@@ -1,7 +1,8 @@
 //! Closing documents with unsaved changes. File → Close / Close All, a tab's ×, Quit and the
 //! window's close button first ask Save / Don't Save / Cancel for each modified document (one
 //! dialog per document); Cancel stops the whole operation and a cancelled Save As keeps the
-//! document open.
+//! document open. A save that fails brings the question back, with the reason. What a person closes
+//! comes here through [`LocalvectorApp::person_closes`], which first ends what was begun.
 //!
 //! The question is an ordinary dialog (`UiState::dialog`, kind [`KIND`]), so agents answer it
 //! like any other: `ui.dialog.confirm` saves, `ui.dialog.set {field: "discard", value: true}` then
@@ -14,7 +15,8 @@ use crate::{LocalvectorApp, io};
 
 /// Dialog kind. Fields: `index` (document), `uid` (the same document, which `index` may no longer
 /// point at once a file dialog answers), `name` (its title), `then` (`close`, `closeAll` or `quit`:
-/// what continues after this document) and `discard` (Don't Save).
+/// what continues after this document), `discard` (Don't Save) and `reason` (why the save just tried
+/// failed).
 pub const KIND: &str = "saveChanges";
 
 /// Nothing closes while a file dialog's sheet is on the window (macOS): what asked for it runs
@@ -98,7 +100,10 @@ pub fn confirm(app: &mut LocalvectorApp) -> Result<Value, String> {
     let i = i.ok_or("no such document")?;
     if !d.bool("discard") {
         app.session.set_active(i);
-        let r = io::save(app, localvector_engine::cmd::fileio::SaveMode::Save, &json!({}), false)?;
+        let r = match io::save(app, localvector_engine::cmd::fileio::SaveMode::Save, &json!({}), false) {
+            Ok(r) => r,
+            Err(e) => return Err(ask_again(app, d, e)),
+        };
         // A save that asks first (replacing a file that would lose what opening it left out) keeps
         // the document open: it closes once saved.
         if r.get("pending").is_some() {
@@ -107,8 +112,8 @@ pub fn confirm(app: &mut LocalvectorApp) -> Result<Value, String> {
         // Closing needs the file written: wait for a background save, and stop if it failed.
         if r["background"] == true {
             crate::background::wait_all(app);
-            if let Some(d) = app.session.documents().get(i).filter(|d| d.is_dirty()) {
-                return Err(format!("{}: not saved, so not closed", d.title()));
+            if let Some(name) = app.session.documents().get(i).filter(|d| d.is_dirty()).map(|d| d.title()) {
+                return Err(ask_again(app, d, format!("{name}: not saved, so not closed")));
             }
         }
     }
@@ -117,6 +122,25 @@ pub fn confirm(app: &mut LocalvectorApp) -> Result<Value, String> {
         "close" => Ok(Value::Null),
         then => close_all(app, then),
     }
+}
+
+/// The question `d` again after its save failed with `e`, which it says itself in place of the message
+/// about the file → `e`. A person who cancelled the save panel, or a question the save asks first,
+/// brings nothing back.
+fn ask_again(app: &mut LocalvectorApp, mut d: Dialog, e: String) -> String {
+    if e == "cancelled" {
+        return e;
+    }
+    let told = app.ui.dialog.take_if(|told| told.kind == crate::dialogs::confirm::MESSAGE);
+    if app.ui.dialog.is_none() {
+        let reason = match told {
+            Some(told) => format!("{} {}", told.str("message"), told.str("detail")),
+            None => crate::i18n::message(crate::i18n::current(), &e),
+        };
+        d.fields.insert("reason".into(), json!(reason));
+        app.ui.dialog = Some(d);
+    }
+    e
 }
 
 #[cfg(test)]

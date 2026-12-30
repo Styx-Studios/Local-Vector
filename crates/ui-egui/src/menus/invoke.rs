@@ -1,5 +1,6 @@
 use super::state::{SUBJECT_COMMANDS, has_subject, waits_for_ime};
 use super::{LocalvectorApp, Value, json};
+use crate::closing::Close;
 
 /// What a menu click runs: items whose label ends with "…" and that carry default params open a
 /// generic parameter dialog (fields = the defaults) instead of running immediately.
@@ -125,8 +126,25 @@ pub(crate) fn graph_dialog(app: &mut LocalvectorApp, id: &str) -> Result<Value, 
     app.run("ui.paramDialog", json!({"command": id, "label": label, "params": fields})).map(|_| json!({ "dialog": "command" }))
 }
 
+/// What command `id` closes, when it closes something.
+fn closes(app: &LocalvectorApp, id: &str, p: &Value) -> Option<Close> {
+    match id {
+        "file.close" => {
+            let i = p.get("index").and_then(Value::as_u64).and_then(|i| usize::try_from(i).ok()).or(app.session.active_index())?;
+            app.session.documents().get(i).map(|d| Close::Document(d.uid))
+        }
+        "file.closeAll" => Some(Close::All),
+        "app.quit" => Some(Close::App),
+        _ => None,
+    }
+}
+
 pub fn invoke(app: &mut LocalvectorApp, id: &str, p: Value) {
     if waits_for_ime(app, id) {
+        return;
+    }
+    if let Some(what) = closes(app, id, &p) {
+        app.person_closes(what);
         return;
     }
     if SUBJECT_COMMANDS.contains(&id)
