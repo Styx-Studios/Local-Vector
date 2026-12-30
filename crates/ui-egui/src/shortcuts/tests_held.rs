@@ -72,6 +72,79 @@ fn a_held_letter_runs_its_command_once() {
     assert_eq!(window.app.ui.screen_mode, 1);
 }
 
+/// An id without a shortcut in the list would say that something repeats which no key runs.
+#[test]
+fn every_command_that_repeats_has_a_shortcut() {
+    for id in super::REPEATS {
+        assert!(crate::shortcut_editor::default_of(id).and_then(super::parse).is_some(), "{id} has no shortcut to hold");
+    }
+}
+
+#[test]
+fn the_order_and_the_selection_go_on_step_by_step_while_held() {
+    let mut window = Window::new();
+    let ids: Vec<u64> = (0..5)
+        .map(|n| {
+            let made = window.app.run("shape.rectangle", json!({"x": 10 * n, "y": 40, "width": 5, "height": 5})).unwrap();
+            made["id"].as_u64().unwrap()
+        })
+        .collect();
+    let place = |window: &Window, id: u64| {
+        let doc = &window.app.session.doc().unwrap().doc;
+        doc.layers[0].children().unwrap().iter().position(|n| n.id.0 == id).unwrap()
+    };
+    let selected = |window: &Window| window.app.session.doc().unwrap().selection.objects.iter().map(|id| id.0).collect::<Vec<_>>();
+    let alt = CMD | Modifiers::ALT;
+    window.app.run("select.set", json!({"ids": [ids[0]]})).unwrap();
+    window.frame(vec![]);
+    let first = place(&window, ids[0]);
+    hold(&mut window, Key::CloseBracket, CMD, 3);
+    assert_eq!(place(&window, ids[0]), first + 3, "Bring Forward");
+    hold(&mut window, Key::OpenBracket, CMD, 3);
+    assert_eq!(place(&window, ids[0]), first, "Send Backward");
+    hold(&mut window, Key::CloseBracket, alt, 3);
+    assert_eq!(selected(&window), [ids[3]], "Next Object Above");
+    hold(&mut window, Key::OpenBracket, alt, 2);
+    assert_eq!(selected(&window), [ids[1]], "Next Object Below");
+}
+
+#[test]
+fn the_size_of_type_goes_on_while_held() {
+    let mut window = Window::new();
+    let made = window.app.run("text.create", json!({"x": 20, "y": 60, "text": "Ab", "size": 40})).unwrap();
+    window.app.run("select.set", json!({"ids": [made["id"]]})).unwrap();
+    window.frame(vec![]);
+    let size = |window: &Window| {
+        let st = window.app.session.doc().unwrap();
+        let node = st.doc.node(st.selection.objects[0]).unwrap();
+        let localvector_doc::NodeKind::Text(text) = &node.kind else { panic!("not text") };
+        text.runs[0].style.size
+    };
+    let shift = CMD | Modifiers::SHIFT;
+    // Shift+. and Shift+, reach the app as the key of their position.
+    hold(&mut window, Key::Period, shift, 3);
+    assert_eq!(size(&window), 46.0, "2 pt each time");
+    hold(&mut window, Key::Comma, shift, 3);
+    assert_eq!(size(&window), 40.0);
+    hold(&mut window, Key::Period, shift | Modifiers::ALT, 2);
+    assert_eq!(size(&window), 60.0, "10 pt each time");
+    hold(&mut window, Key::Comma, shift | Modifiers::ALT, 2);
+    assert_eq!(size(&window), 40.0);
+}
+
+/// Each run of it makes the change of the last one again: held, the art would run off the page.
+#[test]
+fn a_held_transform_again_runs_once() {
+    let mut window = Window::new();
+    window.app.run("select.all", json!({})).unwrap();
+    window.app.run("object.move", json!({"dx": 10, "dy": 0})).unwrap();
+    window.frame(vec![]);
+    let undo = |window: &Window| window.app.session.active().unwrap().history.undo.len();
+    let before = undo(&window);
+    hold(&mut window, Key::D, CMD, 5);
+    assert_eq!(undo(&window), before + 1);
+}
+
 #[test]
 fn undo_redo_zoom_and_the_arrows_go_on_while_held() {
     let mut window = Window::new();

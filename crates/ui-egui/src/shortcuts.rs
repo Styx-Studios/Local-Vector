@@ -417,9 +417,24 @@ fn tab_switches_documents(app: &mut LocalvectorApp, ctx: &egui::Context) -> bool
 
 /// The commands a held shortcut goes on running, each a small step that the next one takes further. The
 /// others run once per press: held, Cmd+W would close one document after another and Delete one layer
-/// after another. The arrows are no commands, and repeat ([`nudge_and_clear`]).
+/// after another. The arrows are no commands, and repeat ([`nudge_and_clear`], [`alt_type_arrows`]).
+const REPEATS: &[&str] = &[
+    "edit.undo",
+    "edit.redo",
+    "view.zoomIn",
+    "view.zoomOut",
+    "type.size.increase",
+    "type.size.decrease",
+    "type.size.increaseByFive",
+    "type.size.decreaseByFive",
+    "object.arrange.bringForward",
+    "object.arrange.sendBackward",
+    "select.nextAbove",
+    "select.nextBelow",
+];
+
 fn repeats(id: &str) -> bool {
-    matches!(id, "edit.undo" | "edit.redo" | "view.zoomIn" | "view.zoomOut" | "type.step")
+    REPEATS.contains(&id)
 }
 
 fn is_arrow(key: Key) -> bool {
