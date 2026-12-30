@@ -51,6 +51,9 @@ name and a role to screen readers through AccessKit (UI Automation on Windows, A
 run the app end to end with NVDA, Narrator or Orca: if something reads wrong or cannot be reached, please open an
 issue.
 
+`Ctrl+Tab` and `Ctrl+Shift+Tab` go through the open documents, as `Ctrl+F6` does. While a menu, a dialog or the command
+search is open, no key reaches the artwork behind it.
+
 The exception is the main window with no dialog open: there `Tab` shows and hides the panels, or goes to the Type
 tool, so it does not move the keyboard focus to the menu bar, the panels or the update card; the same test only
 checks their names. Drawing and editing on the canvas needs a pointer, and the artwork is painted and not announced

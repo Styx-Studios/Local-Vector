@@ -215,9 +215,11 @@ because `Launch` would lose: the start marker (`graphics-start.json`) that leave
 failure, across starts; the start with OpenGL alone after a crash while the adapters were listed; OpenGL on the
 graphics card, not the processor, when the card's Direct3D 12 adapter is the one left out; `WGPU_ADAPTER_NAME`; and the choice by
 monitor and by Wayland compositor. When Direct3D 12 lists no graphics card, OpenGL is the first choice, and there `Launch`
-opens the window, so that its probe tries the driver in another process first. OpenGL may also load without a probe: with
-an adapter left out, with `WGPU_ADAPTER_NAME` or `WGPU_BACKEND`, and after a crash while listing. The probe has no public
-call for those; ask for one in `local-libs` instead of copying it.
+opens the window, so that its probe tries the driver in another process first. When this app lists OpenGL itself (an adapter
+left out, `WGPU_ADAPTER_NAME`, a crash while listing), `lists_opengl` asks the same probe (`OpenGlProbe::refusal`) and
+leaves a refused driver out; an ordinary start asks nothing. Only `WGPU_BACKEND`, a person's own choice, loads OpenGL
+untried. After a crash while listing with OpenGL refused, nothing is left: the app says so, ends, and the next start tries
+everything again (`Startup::give_up`).
 
 No failure to start ends in silence: `startup_failure.rs` says it on standard error and in the log. On Windows, where
 nobody reads standard error and no program drives the app, it says it in a message box too. A refused command line or
@@ -240,7 +242,25 @@ control channel (`refuse_start`) opens no log, which would rotate away an open w
   each of the two notices (Windows gives about 5 s in all). It loses: text typed and not applied, exports, prints, traces
   and plug-ins under way, documents without a recovery folder or with one that doesn't answer, and a copy too large to be written before Windows ends
   the process (the copy before it stays).
-- **Closing the window** asks about each changed document, and loses text typed in a field and not applied.
+- **Closing a document or the window** by hand (`person_closes`) runs at the end of a pass: the field being typed in takes
+  its text first, open menus go away, and an untouched dialog is cancelled. A drag on the canvas or a dialog with something
+  changed in it holds the close back, and the status bar says why. Then it asks about each changed document; a save that
+  fails brings the question back. A command of the control channel closes at once.
+
+### Who hears a key
+- `app_menus::document_hears` alone decides whether a key reaches the document. A menu drawn with `egui::Area` needs its
+  row in `MENUS`, or a reason for none; a test reads them all.
+- `answer_keys.rs` decides which press answers a question: never a repeat, nor the press that opened it. Ask it
+  (`take_press`) instead of `key_pressed` for Enter, Space and Escape in a dialog.
+- A shortcut held down runs once; undo, redo, zoom, the arrows and the few others that `shortcuts.rs` names go on repeating.
+- Help ▸ Search Commands lists the menus first and leaves out commands that need a parameter or only answer a program
+  (`palette::for_programs`).
+
+### Words on the screen
+`ui.status` keeps the engine's words, which agents read; `shown_status` (`chrome/status_bar.rs`) turns them into a person's
+sentence. `DocState::title` stays in English for the same reason; the screen shows `chrome::shown_title`. Names stored in the
+document (layers, artboards) are never translated. Two buttons in one row go through `widgets::flat_button_pair`, which puts one
+under the other when a language is too long.
 
 ### Undo in text fields
 A field that shows another item's text while it keeps the focus calls `widgets::forget_typing`; a list or button that
