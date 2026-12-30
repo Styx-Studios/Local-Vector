@@ -65,6 +65,11 @@ pub(crate) fn age(saved: i64, now: i64) -> String {
     crate::i18n::fmt(template, &[("n", &n.to_string())])
 }
 
+/// When a copy was `saved` (Unix seconds), in full. In UTC, and it says so.
+pub(crate) fn saved_at(saved: i64) -> String {
+    crate::panels::links::date_label(u64::try_from(saved).unwrap_or(0).saturating_mul(1000))
+}
+
 /// Ask about the copies a crash left behind, if any (the Recover Documents dialog). → whether it
 /// asked.
 pub fn offer(app: &mut LocalvectorApp) -> bool {

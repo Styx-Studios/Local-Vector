@@ -1613,6 +1613,28 @@ fn brush_options_sliders_set_pattern_scale_and_art_width() {
     }
 }
 
+/// Recover Documents: the age tells the copies apart at a glance, and the tip of either label has the date.
+#[test]
+fn a_recovery_copy_tells_its_date_under_the_pointer() {
+    assert_eq!(crate::recovery::saved_at(1_767_052_800), "2025-12-30 00:00 UTC");
+    let mut app = app();
+    let saved = localvector_doc::metadata::now_unix().unwrap() - 2 * 3600;
+    let date = crate::recovery::saved_at(saved);
+    app.ui.dialog = Some(crate::state::Dialog::new(crate::recovery::KIND, json!({"copies": [{"file": "x", "title": "Poster", "saved": saved}]})));
+    for label in ["Poster", "2 h ago"] {
+        let mut f = Frames::new();
+        f.ctx.global_style_mut(|s| s.interaction.tooltip_delay = 0.0);
+        let shown = f.texts(&mut app);
+        assert!(!shown.iter().any(|(text, _)| *text == date), "only under the pointer");
+        let at = shown.iter().find(|(text, _)| text == label).map(|(_, rect)| rect.center()).unwrap();
+        f.run(&mut app, vec![egui::Event::PointerMoved(at)]);
+        for _ in 0..4 {
+            f.run(&mut app, vec![]);
+        }
+        assert!(f.texts(&mut app).iter().any(|(text, _)| *text == date), "{label}");
+    }
+}
+
 /// Frames of the dialog layer on one context (so a drag and the keyboard focus last from frame to
 /// frame), with the screen-reader tree turned on.
 struct Frames {

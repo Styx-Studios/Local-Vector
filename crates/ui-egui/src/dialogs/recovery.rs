@@ -17,9 +17,12 @@ pub(super) const SPEC: DialogSpec = DialogSpec {
         egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
             for c in copies.into_iter().flatten() {
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(c["title"].as_str().unwrap_or_default()).color(t.text));
-                    if let (Some(saved), Some(now)) = (c["saved"].as_i64(), localvector_doc::metadata::now_unix()) {
-                        ui.label(egui::RichText::new(crate::recovery::age(saved, now)).color(t.text_dim));
+                    let title = ui.label(egui::RichText::new(c["title"].as_str().unwrap_or_default()).color(t.text));
+                    let Some(saved) = c["saved"].as_i64() else { return };
+                    title.on_hover_text(crate::recovery::saved_at(saved));
+                    if let Some(now) = localvector_doc::metadata::now_unix() {
+                        let age = ui.label(egui::RichText::new(crate::recovery::age(saved, now)).color(t.text_dim));
+                        age.on_hover_text(crate::recovery::saved_at(saved));
                     }
                 });
             }
