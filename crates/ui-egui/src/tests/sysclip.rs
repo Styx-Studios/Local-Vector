@@ -865,9 +865,9 @@ fn a_copy_that_is_still_the_last_pastes_without_the_clipboard() {
     }
 }
 
-/// A clipboard that can't be read says nothing of what it holds: the app's copy is pasted, the last one
-/// it knows of, and the status bar says so when something else was copied since. With nothing copied,
-/// it says that the clipboard couldn't be read, not that it is empty.
+/// A clipboard that can't be read is not said to be empty. Once its number tells that something else was
+/// copied, the app's copy is not pasted in its place. Where it keeps no number, that copy is pasted, and
+/// the status bar says that it is an earlier one; so is art that was cut and not pasted yet.
 #[test]
 fn a_clipboard_that_cant_be_read_is_not_an_empty_one() {
     const EARLIER_COPY: &str = "The clipboard couldn't be read, so an earlier copy was pasted";
@@ -882,9 +882,17 @@ fn a_clipboard_that_cant_be_read_is_not_an_empty_one() {
         copy_rect(&mut app);
         copy_elsewhere(&board, vec![(TEXT, b"words".to_vec())]);
         app.status("Ready");
-        assert_eq!(hold(&mut app, &Seen::Nothing), 1, "{case}");
+        let (added, says) = if unnumbered { (1, EARLIER_COPY) } else { (0, NOT_READ) };
+        assert_eq!(hold(&mut app, &Seen::Nothing), added, "{case}");
         assert!(matches!(pasted(&app)[0].kind, NodeKind::Path { .. }), "{case}");
-        assert_eq!(app.ui.status, EARLIER_COPY, "{case}");
+        assert_eq!(app.ui.status, says, "{case}");
+        // The same after a Cut.
+        run(&mut app, "edit.cut", json!({}));
+        copy_elsewhere(&board, vec![(TEXT, b"words".to_vec())]);
+        app.status("Ready");
+        assert_eq!(hold(&mut app, &Seen::Nothing), 1, "{case}: cut");
+        assert!(matches!(pasted(&app)[0].kind, NodeKind::Path { .. }), "{case}: cut");
+        assert_eq!(app.ui.status, EARLIER_COPY, "{case}: cut");
         // Read again, it is what is pasted.
         board.borrow_mut().unreadable = false;
         run(&mut app, "edit.paste", json!({}));

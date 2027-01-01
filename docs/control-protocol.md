@@ -689,9 +689,11 @@ last one it pasted from another app), a Paste answers
 `Couldn't paste from the clipboard: the clipboard has nothing that can be pasted` instead of pasting that older copy;
 art that was cut and not pasted yet is pasted all the same, and the status bar says
 `Nothing on the clipboard can be pasted, so the art cut earlier was pasted`. A clipboard that couldn't be read (another
-app has it open) is not taken for an empty one: the app's copy is pasted, and the status bar says
-`The clipboard couldn't be read, so an earlier copy was pasted` when something else was copied since; with nothing copied
-in the app the answer is `Couldn't paste from the clipboard: the clipboard couldn't be read`. Cmd+V also pastes a bitmap,
+app has it open) is not taken for an empty one: with nothing copied in the app, or when the system tells that something
+else was copied since (Windows), the answer is `Couldn't paste from the clipboard: the clipboard couldn't be read`. Where
+the system doesn't tell, and for art that was cut and not pasted yet, the app's copy is pasted, and the status bar says
+`The clipboard couldn't be read, so an earlier copy was pasted`. On Linux an app that doesn't answer in time can count as
+a clipboard that holds nothing. Cmd+V also pastes a bitmap,
 a PDF or a copied file with no text beside it, as the key goes down (`ui.key` too), and once however long it is held. Screenshots paste on every platform: Windows reads `PNG`, else `CF_DIBV5`/`CF_DIB`, macOS the
 pasteboard's PNG or TIFF, and Linux `image/png` (#457).
 In the desktop app a Paste from the menus or the keys (`ui.key`) decodes a bitmap off the UI thread: `ui.inspect` lists

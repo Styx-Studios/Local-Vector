@@ -105,11 +105,12 @@ struct Shared {
 /// files that are no art) and the internal one is empty or older than that.
 pub(crate) const NOTHING: &str = "the clipboard has nothing that can be pasted";
 
-/// Why nothing is pasted when the system clipboard couldn't be read and the internal one is empty.
+/// Why nothing is pasted when the system clipboard couldn't be read and the internal one is empty, or
+/// something else is known to have been copied since.
 pub(crate) const UNREADABLE: &str = "the clipboard couldn't be read";
 
 /// What the status bar says of a paste that took the internal clipboard because the system's couldn't be
-/// read, when something else was copied since.
+/// read, when something else may have been copied since, or was and the art pasted is a cut.
 pub(crate) const EARLIER_COPY: &str = "The clipboard couldn't be read, so an earlier copy was pasted";
 
 /// What the status bar says of a paste that took the art cut last, which nothing else keeps, because the
@@ -407,9 +408,9 @@ impl LocalvectorApp {
     /// What a Paste does when the system clipboard brought nothing: it holds nothing Paste can take, or it
     /// couldn't be read (`unreadable`), which says nothing of what it holds. The internal clipboard is
     /// pasted while it is the last copy known, and not once it is known to be older than what the system
-    /// clipboard holds ([`Self::internal_copy_is_old`]). Two older copies are pasted, and the status bar
-    /// says so: one where the system clipboard couldn't be read, and art that was cut and not pasted yet,
-    /// which would be lost.
+    /// clipboard holds ([`Self::internal_copy_is_old`]). Two such copies are pasted all the same, and the
+    /// status bar says so: art that was cut and not pasted yet, which could be lost, and any copy where the
+    /// system clipboard couldn't be read and keeps no number, so that nothing tells whether it was replaced.
     pub(crate) fn without_the_clipboard(&mut self, unreadable: bool) -> Fallback {
         // Without a document, the paste says so itself.
         if self.session.clipboard.is_empty() && self.session.active().is_some() {
@@ -418,8 +419,13 @@ impl LocalvectorApp {
         if !self.internal_copy_is_old() {
             return Ok(None);
         }
-        let cut = self.clipboard_publishing.shared.as_ref().is_some_and(|shared| shared.cut);
+        let numbered = self.clipboard_stamp().is_some();
+        let shared = self.clipboard_publishing.shared.as_ref();
+        let cut = shared.is_some_and(|shared| shared.cut);
+        // The numbers differ: something else was copied for certain.
+        let replaced = numbered && shared.is_some_and(|shared| shared.stamp.is_some());
         match (unreadable, cut) {
+            (true, false) if replaced => Err(UNREADABLE),
             (true, _) => Ok(Some(EARLIER_COPY)),
             (false, true) => Ok(Some(EARLIER_CUT)),
             (false, false) => Err(NOTHING),
