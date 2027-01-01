@@ -192,26 +192,26 @@ impl LocalvectorApp {
     /// field or type has the keyboard (egui's or the Type tool's), the formats a Copy or Cut is
     /// making are written first ([`Self::written_clipboard_text`]). A paste whose text the host read
     /// before that pastes their text instead, or nothing when they have none. A paste chord the
-    /// host found no text for pastes their text, also when its key comes up after they were
-    /// written, while the system clipboard still holds them. On the canvas the app does not wait
-    /// for them: Paste takes the internal clipboard ([`Self::adopt_system_clipboard`]).
+    /// host found nothing for pastes their text, also when they were written since it looked, while
+    /// the system clipboard still holds them. On the canvas the app does not wait for them: Paste
+    /// takes the internal clipboard ([`Self::adopt_system_clipboard`]).
     pub(crate) fn write_formats_before_text_input(&mut self, ctx: &egui::Context) {
         if !(ctx.egui_wants_keyboard_input() || self.session.tool_wants_text()) {
             return;
         }
-        // A paste chord egui sent no Paste event for: the clipboard held no text when it came.
-        let textless = ctx.input(|i| self.paste_chord.clone().textless_paste(&i.events).is_some());
+        // A paste chord that came as its key: the clipboard held nothing egui reads when it was pressed.
+        let textless = ctx.input(|i| crate::shortcuts::textless_paste(&i.events).is_some());
         // Formats that waited when this host iteration began still own a paste event read while
         // they were pending, even if the worker wrote them during this iteration's tick.
         let waited = ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("clipboard.pending-at-tick"))).unwrap_or(false);
         ctx.data_mut(|d| d.remove::<bool>(egui::Id::unique("clipboard.pending-at-tick")));
         if !(self.clipboard_publishing.pending || waited) {
-            // The formats the clipboard still holds were written after the chord's key went down.
+            // The formats the clipboard holds now were written after the host looked for the chord.
             if textless
                 && self.services.system_clipboard.as_mut().is_some_and(|cb| cb.holds_ours())
                 && let Some(text) = self.system_clipboard_text()
             {
-                ctx.input_mut(|i| i.events.insert(0, egui::Event::Paste(text)));
+                ctx.input_mut(|i| crate::shortcuts::give_text(&mut i.events, text));
             }
             return;
         }
@@ -226,7 +226,7 @@ impl LocalvectorApp {
                 _ => true,
             });
             if textless && let Some(text) = text {
-                i.events.insert(0, egui::Event::Paste(text));
+                crate::shortcuts::give_text(&mut i.events, text);
             }
         });
     }

@@ -240,8 +240,6 @@ pub struct LocalvectorApp {
     font_check: Option<(std::sync::mpsc::Receiver<bool>, bool)>,
     /// When installed fonts were last checked in line (app time, s).
     font_install_check_at: f64,
-    /// Keyboard pastes of something other than text (see [`shortcuts::PasteChord`]).
-    pub(crate) paste_chord: shortcuts::PasteChord,
     /// Runs the frame's key presses against the keymap ([`shortcuts::handle`]).
     pub(crate) dispatcher: craft_keymap::egui::Dispatcher,
     /// Saves and exports running in the background (Preferences → File Handling).

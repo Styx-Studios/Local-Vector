@@ -1,10 +1,7 @@
 use super::{Key, Modifiers, all_shortcuts};
 
-/// Keys that paste with Cmd, or alone. (Shift+Insert is left out: Ctrl+Insert copies.)
-const PASTE_KEYS: [Key; 2] = [Key::V, Key::Paste];
-
 /// The paste command whose V chord `held` holds (Paste in Place for Cmd+Shift+V by default), else
-/// Paste: egui reports every Cmd+V chord as a paste, never as its key.
+/// Paste: egui reports a paste as an event that doesn't say which keys asked for it.
 pub(crate) fn paste_command(held: Modifiers) -> &'static str {
     all_shortcuts()
         .into_iter()
@@ -32,41 +29,32 @@ pub(super) fn unclip_chords(i: &mut egui::InputState) {
     }
 }
 
-/// Keyboard pastes of something other than text. egui swallows a paste chord's key press and
-/// sends a Paste event only when the clipboard holds text, so a paste key released without its
-/// press (or a Paste event) reported was a paste of a bitmap or a PDF.
-#[derive(Clone, Default)]
-pub(crate) struct PasteChord {
-    /// Paste keys whose press was reported (typed, not pasting).
-    pressed: Vec<Key>,
-    /// A Paste event came since the last paste key was released.
-    pasted: bool,
+/// Whether `key` with `held` is one of the chords egui's window integration reads the clipboard for.
+fn pastes(key: Key, held: Modifiers) -> bool {
+    key == Key::Paste || (held.command_only() && key == Key::V) || (cfg!(windows) && held.shift && key == Key::Insert)
 }
 
-impl PasteChord {
-    /// Follow one frame's `events` → the modifiers of a paste egui sent no event for (the chord's,
-    /// as its key is released).
-    pub(crate) fn textless_paste(&mut self, events: &[egui::Event]) -> Option<Modifiers> {
-        let mut fire = None;
-        for e in events {
-            match e {
-                egui::Event::Paste(_) => self.pasted = true,
-                // A release that comes while the window is away is never seen.
-                egui::Event::WindowFocused(false) => *self = Self::default(),
-                egui::Event::Key { key, pressed: true, .. } if PASTE_KEYS.contains(key) && !self.pressed.contains(key) => self.pressed.push(*key),
-                egui::Event::Key { key, pressed: false, modifiers, .. } if PASTE_KEYS.contains(key) => {
-                    match self.pressed.iter().position(|k| k == key) {
-                        Some(i) => {
-                            self.pressed.swap_remove(i);
-                        }
-                        // Unless a Paste event came (the guard takes it either way).
-                        None if !std::mem::take(&mut self.pasted) => fire = Some(*modifiers),
-                        None => {}
-                    }
-                }
-                _ => {}
-            }
-        }
-        fire
+/// Where `events` press a paste chord the host found neither text nor a picture for, and its modifiers.
+///
+/// The window integration answers a paste chord in one of two ways, never both: with the Paste or
+/// PasteImage event of what the clipboard holds, or, when it holds neither (nothing, a PDF, copied
+/// files), with the chord's own key. The repeats of a held one are not another paste.
+fn textless_press(events: &[egui::Event]) -> Option<(usize, Modifiers)> {
+    events.iter().enumerate().find_map(|(at, e)| match e {
+        egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } if pastes(*key, *modifiers) => Some((at, *modifiers)),
+        _ => None,
+    })
+}
+
+/// The modifiers of the paste chord that came in `events` as its key ([`textless_press`]).
+pub(crate) fn textless_paste(events: &[egui::Event]) -> Option<Modifiers> {
+    textless_press(events).map(|(_, held)| held)
+}
+
+/// Make the paste chord that came in `events` as its key the paste of `text`. The event takes the
+/// key's place: with both, the Type tool would paste twice.
+pub(crate) fn give_text(events: &mut [egui::Event], text: String) {
+    if let Some(press) = textless_press(events).and_then(|(at, _)| events.get_mut(at)) {
+        *press = egui::Event::Paste(text);
     }
 }

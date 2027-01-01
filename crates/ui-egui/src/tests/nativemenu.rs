@@ -243,7 +243,7 @@ fn key_equivalents_are_command_and_function_keys_only() {
 }
 
 /// What a key equivalent becomes: the press and release egui's window integration sends, or for
-/// ⌘X, ⌘C and ⌘V its clipboard events (a paste's release comes from the window).
+/// ⌘X, ⌘C and ⌘V its clipboard events (⌘V with no text to paste stays the key).
 #[test]
 fn key_equivalents_become_the_input_their_keys_make() {
     let cmd = |key| KeyboardShortcut::new(Modifiers::COMMAND, key);
@@ -252,7 +252,9 @@ fn key_equivalents_become_the_input_their_keys_make() {
     assert_eq!(native_menu::key_events(cmd(Key::C), || None), [Event::Copy, key(Key::C, false)]);
     assert_eq!(native_menu::key_events(cmd(Key::X), || None), [Event::Cut, key(Key::X, false)]);
     assert_eq!(native_menu::key_events(cmd(Key::V), || Some("a\r\nb".into())), [Event::Paste("a\nb".into())]);
-    assert_eq!(native_menu::key_events(cmd(Key::V), || None), [], "a picture: the release tells the paste");
+    for none in [None, Some(String::new())] {
+        assert_eq!(native_menu::key_events(cmd(Key::V), || none), [key(Key::V, true), key(Key::V, false)], "a picture: the key pastes it");
+    }
 }
 
 /// The fake backend: the menus the app synced, and events to report.

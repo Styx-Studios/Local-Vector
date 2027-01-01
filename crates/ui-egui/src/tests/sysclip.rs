@@ -366,9 +366,9 @@ fn the_menus_paste_into_a_field_waits_for_the_formats() {
 }
 
 /// A paste chord into type being edited, before the formats are written: the formats are written
-/// first, and the paste pastes their text whether the host read another app's text for it or found
-/// no text, also when the chord's key comes up a frame after they were written; with no text in
-/// the formats (Include SVG Code off, a rectangle) it pastes nothing.
+/// first, and the paste pastes their text once whether the host read another app's text for it or
+/// found nothing, also when they were written between the host's look and the frame; with no text
+/// in the formats (Include SVG Code off, a rectangle) it pastes nothing.
 #[test]
 fn a_paste_chord_into_type_waits_for_the_formats() {
     let (mut app, board) = app_with_worker();
@@ -378,9 +378,9 @@ fn a_paste_chord_into_type_waits_for_the_formats() {
         let layer = &app.session.active().unwrap().doc.layers[0];
         layer.children().unwrap().iter().filter_map(|n| if let NodeKind::Text(t) = &n.kind { Some(t.plain_text()) } else { None }).collect()
     };
-    // The chord's release comes after the Paste event egui sends when the clipboard holds text.
-    let release = || key(egui::Key::V, false, egui::Modifiers::COMMAND);
-    let read = || vec![egui::Event::Paste("Words another app copied".into()), release()];
+    // The Paste event comes alone when the host found text, and the chord's key when it found nothing.
+    let read = || vec![egui::Event::Paste("Words another app copied".into())];
+    let none = || vec![key(egui::Key::V, true, egui::Modifiers::COMMAND), key(egui::Key::V, false, egui::Modifiers::COMMAND)];
     let paste_into_new_type = |app: &mut LocalvectorApp, y: f64, frames: Vec<Vec<egui::Event>>| {
         app.select_tool("type");
         let view = app.view_info();
@@ -400,17 +400,17 @@ fn a_paste_chord_into_type_waits_for_the_formats() {
     paste_into_new_type(&mut app, 100.0, vec![read()]);
     assert_eq!(texts(&app), ["Words", "Words"], "the host read another app's text");
     run(&mut app, "select.set", json!({"ids": [t]}));
-    copy_elsewhere(&board, vec![(PNG, blue_png())]);
+    copy_elsewhere(&board, vec![]);
     run(&mut app, "edit.copy", json!({}));
-    paste_into_new_type(&mut app, 130.0, vec![vec![release()]]);
-    assert_eq!(texts(&app), ["Words", "Words", "Words"], "the host found no text");
-    // The key goes down before the formats are written (the host finds no text) and comes up in
-    // the frame after the one that writes them.
+    paste_into_new_type(&mut app, 130.0, vec![none()]);
+    assert_eq!(texts(&app), ["Words", "Words", "Words"], "the host found nothing");
+    // The host looks before the formats are written (and finds nothing), and its key is seen in the
+    // frame after the one that writes them.
     run(&mut app, "select.set", json!({"ids": [t]}));
-    copy_elsewhere(&board, vec![(PNG, blue_png())]);
+    copy_elsewhere(&board, vec![]);
     run(&mut app, "edit.copy", json!({}));
-    paste_into_new_type(&mut app, 190.0, vec![vec![], vec![release()]]);
-    assert_eq!(texts(&app), ["Words", "Words", "Words", "Words"], "the key came up a frame later");
+    paste_into_new_type(&mut app, 190.0, vec![vec![], none()]);
+    assert_eq!(texts(&app), ["Words", "Words", "Words", "Words"], "written since the host looked");
     run(&mut app, "prefs.set", json!({"key": "copyAsSvg", "value": false}));
     copy_elsewhere(&board, vec![(TEXT, b"Words another app copied".to_vec())]);
     copy_rect(&mut app);
@@ -569,25 +569,136 @@ fn a_bitmap_on_the_system_clipboard_enables_paste() {
     assert!(matches!(pasted(&app)[0].kind, NodeKind::Image(_)));
 }
 
+/// What the keyboard sends for Cmd+V, held for three repeats, as egui's window integration reports
+/// it: one frame of events each. `seen`: what that integration reads for it. An image file copied in
+/// a file manager is a picture to the app, which reads the file, and nothing to the integration.
+fn held_paste(seen: &Seen) -> Vec<Vec<egui::Event>> {
+    let (v, cmd) = (egui::Key::V, egui::Modifiers::COMMAND);
+    let mut frames = vec![vec![egui::Event::ModifiersChanged(cmd)]];
+    match seen {
+        // Each repeat reads the text again, and the release is not reported.
+        Seen::Text(text) => frames.extend((0..4).map(|_| vec![egui::Event::Paste((*text).into())])),
+        Seen::Picture => {
+            frames.push(vec![egui::Event::PasteImage(Arc::new(egui::ColorImage::filled([4, 2], egui::Color32::BLUE)))]);
+            frames.extend([vec![], vec![], vec![]]);
+        }
+        // egui marks the repeats itself, whatever the event says.
+        Seen::Nothing => {
+            frames.extend((0..4).map(|_| vec![key(v, true, cmd)]));
+            frames.push(vec![key(v, false, cmd)]);
+        }
+    }
+    frames.push(vec![egui::Event::ModifiersChanged(egui::Modifiers::NONE)]);
+    // A picture is pasted by the frame after the one that saw it.
+    frames.push(vec![]);
+    frames
+}
+
+/// What egui's window integration finds on the clipboard for a paste chord.
+enum Seen {
+    Text(&'static str),
+    Picture,
+    Nothing,
+}
+
+/// Cmd+V on the canvas with the key held, by what the clipboard holds: another app's picture, an
+/// image file and the app's own copy without text are pasted once, and nothing at all is pasted from
+/// an empty clipboard, which is said.
 #[test]
-fn keyboard_paste_of_a_bitmap_without_a_paste_event() {
+fn a_held_paste_chord_pastes_once_what_is_not_text() {
+    let hold = |app: &mut LocalvectorApp, seen: Seen| {
+        let before = count(app);
+        held_paste(&seen).into_iter().for_each(|events| drop(frame(app, events)));
+        count(app) - before
+    };
+    for (what, seen) in [("a picture", Seen::Picture), ("an image file", Seen::Nothing)] {
+        let (mut app, board) = app();
+        frame(&mut app, vec![]);
+        copy_elsewhere(&board, vec![(PNG, blue_png())]);
+        assert_eq!(hold(&mut app, seen), 1, "{what}");
+        assert!(matches!(pasted(&app)[0].kind, NodeKind::Image(_)), "{what}");
+    }
+    // The app's own copy, with no text on the clipboard (Include SVG Code off): the picture of it is
+    // what the integration sees, and the lossless copy is what is pasted.
     let (mut app, board) = app();
-    let (cmd, none) = (egui::Modifiers::COMMAND, egui::Modifiers::NONE);
-    copy_elsewhere(&board, vec![(PNG, blue_png())]);
     frame(&mut app, vec![]);
-    // Cmd+V: egui swallows the press and sends no Paste event (no text); only the release arrives.
-    frame(&mut app, vec![key(egui::Key::V, false, cmd)]);
-    assert_eq!(count(&app), 1);
-    assert!(matches!(pasted(&app)[0].kind, NodeKind::Image(_)));
-    // A V typed (its press reported) is no paste, whatever is released with it.
-    frame(&mut app, vec![key(egui::Key::V, true, none)]);
-    frame(&mut app, vec![key(egui::Key::V, false, cmd)]);
-    assert_eq!(count(&app), 1);
-    // Text on the clipboard: egui's Paste event pastes once, its release adds nothing.
+    run(&mut app, "prefs.set", json!({"key": "copyAsSvg", "value": false}));
+    copy_rect(&mut app);
+    assert_eq!(written(&board), [PNG]);
+    assert_eq!(hold(&mut app, Seen::Picture), 1);
+    assert!(matches!(pasted(&app)[0].kind, NodeKind::Path { .. }), "the rectangle, not its picture");
+    // Nothing on the clipboard, nor ever copied in the app.
+    let (mut app, _) = super::sysclip::app();
+    frame(&mut app, vec![]);
+    assert_eq!(hold(&mut app, Seen::Nothing), 0);
+    assert!(app.ui.status.contains("clipboard is empty"), "{}", app.ui.status);
+}
+
+/// Text on the clipboard comes as one Paste event, which pastes once. Nothing tells the repeats of a
+/// held chord from new presses there, so each pastes, as in the text fields.
+#[test]
+fn a_paste_event_pastes_once() {
+    let (mut app, board) = app();
+    frame(&mut app, vec![]);
     copy_elsewhere(&board, vec![(TEXT, b"words".to_vec())]);
     frame(&mut app, vec![egui::Event::Paste("words".into())]);
-    frame(&mut app, vec![key(egui::Key::V, false, cmd)]);
-    assert_eq!(count(&app), 2);
+    frame(&mut app, vec![]);
+    assert_eq!(count(&app), 1);
+    held_paste(&Seen::Text("words")).into_iter().for_each(|events| drop(frame(&mut app, events)));
+    assert_eq!(count(&app), 5, "the press and its three repeats");
+}
+
+/// A V typed is no paste, whatever is held as it goes up.
+#[test]
+fn a_typed_v_is_no_paste() {
+    let (mut app, board) = app();
+    copy_elsewhere(&board, vec![(PNG, blue_png())]);
+    frame(&mut app, vec![]);
+    frame(&mut app, vec![key(egui::Key::V, true, egui::Modifiers::NONE)]);
+    frame(&mut app, vec![key(egui::Key::V, false, egui::Modifiers::COMMAND)]);
+    frame(&mut app, vec![]);
+    assert_eq!(count(&app), 0);
+}
+
+/// Cmd+V in a text field is the field's, whatever the clipboard holds: no object lands on the canvas
+/// behind it, nor when the field loses the keyboard with the chord still held.
+#[test]
+fn a_paste_chord_in_a_field_pastes_nothing_on_the_canvas() {
+    for (what, seen, flavours) in [
+        ("a picture", Seen::Picture, vec![(PNG, blue_png())]),
+        ("an image file", Seen::Nothing, vec![(PNG, blue_png())]),
+        ("nothing", Seen::Nothing, vec![]),
+    ] {
+        for leave in [false, true] {
+            let (mut app, board) = app();
+            copy_rect(&mut app);
+            copy_elsewhere(&board, flavours.clone());
+            let (ctx, field) = (egui::Context::default(), egui::Id::unique("field"));
+            let mut text = String::new();
+            let mut frame = |app: &mut LocalvectorApp, events: Vec<egui::Event>, focused: bool| {
+                let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+                    app.logic(ui.ctx());
+                    let response = ui.add(egui::TextEdit::singleline(&mut text).id(field));
+                    if focused {
+                        response.request_focus();
+                    } else {
+                        response.surrender_focus();
+                    }
+                });
+                out.textures_delta.clear();
+            };
+            for _ in 0..3 {
+                frame(&mut app, vec![], true);
+            }
+            assert!(ctx.egui_wants_keyboard_input(), "the field has the keyboard");
+            let before = count(&app);
+            for (at, events) in held_paste(&seen).into_iter().enumerate() {
+                // The modifier, the press, and then the first repeat.
+                frame(&mut app, events, !(leave && at >= 1));
+            }
+            assert_eq!(count(&app), before, "{what}, the field left: {leave}");
+        }
+    }
 }
 
 #[test]
@@ -596,6 +707,7 @@ fn without_the_service_plain_text_is_still_not_pasted() {
     let mut app = LocalvectorApp::new(Session::new(), Default::default());
     run(&mut app, "file.new", json!({"width": 200, "height": 200}));
     frame(&mut app, vec![]);
+    frame(&mut app, vec![key(egui::Key::V, true, egui::Modifiers::COMMAND)]);
     frame(&mut app, vec![key(egui::Key::V, false, egui::Modifiers::COMMAND)]);
     frame(&mut app, vec![egui::Event::Paste("hello".into())]);
     assert_eq!(count(&app), 0);

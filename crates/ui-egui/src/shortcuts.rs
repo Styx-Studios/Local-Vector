@@ -17,7 +17,7 @@ mod presentation;
 mod typing;
 
 use paste::unclip_chords;
-pub(crate) use paste::{PasteChord, paste_command};
+pub(crate) use paste::{give_text, paste_command, textless_paste};
 pub(crate) use presentation::presentation_step;
 use presentation::{escape_pair_id, escape_press, escape_resets_rotation, presentation_keys};
 #[cfg(test)]
@@ -191,8 +191,6 @@ pub fn handle(app: &mut LocalvectorApp, ctx: &egui::Context) {
     }
     // Taken before anything returns, so a press in a field or a dialog ends a pair of Escapes.
     let mut escape_pair = escape_press(ctx);
-    // Followed before anything returns, so a key typed in a field isn't taken for a paste.
-    let textless_paste = ctx.input(|i| app.paste_chord.textless_paste(&i.events));
     // A numeric field being scrubbed has the keyboard: Escape cancels the drag.
     if crate::scrub::phase(ctx) != crate::scrub::Phase::Idle {
         crate::ime::controls_without_editor(app, ctx);
@@ -334,7 +332,7 @@ pub fn handle(app: &mut LocalvectorApp, ctx: &egui::Context) {
         return;
     }
     crate::ime::controls_without_editor(app, ctx);
-    handle_clipboard(app, ctx, textless_paste);
+    handle_clipboard(app, ctx);
     if busy {
         busy_tool_keys(app, ctx, view);
         return;
@@ -630,7 +628,9 @@ fn nudge_and_clear(app: &mut LocalvectorApp, ctx: &egui::Context, rows_keys: boo
 }
 
 /// Route clipboard events to the system clipboard or the app's rich-format paste path.
-fn handle_clipboard(app: &mut LocalvectorApp, ctx: &egui::Context, textless_paste: Option<Modifiers>) {
+fn handle_clipboard(app: &mut LocalvectorApp, ctx: &egui::Context) {
+    // A paste chord the host found neither text nor a picture for comes as its key.
+    let textless = ctx.input(|i| textless_paste(&i.events));
     // A clipboard image (eframe's `clipboard` feature, 0.37): the host's text paste path never
     // carries it. With the app's rich-format `SystemClipboard`, it is only the signal that the
     // clipboard holds no text — the next tick invokes Paste, whose `adopt_system_clipboard` reads
@@ -667,7 +667,7 @@ fn handle_clipboard(app: &mut LocalvectorApp, ctx: &egui::Context, textless_past
     if read_image_formats {
         // A text paste in the same frame wins, as it does for a clipboard with text and a picture:
         // the paste chord path below reads the text. An image-only clipboard is read here.
-        if pasted_image.is_none() && textless_paste.is_none() && !ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))) {
+        if pasted_image.is_none() && textless.is_none() && !ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))) {
             // Remember the chord as it was when the image was pasted: the next `tick` runs in a
             // later input pass whose modifiers need not describe this paste. The request also
             // schedules that tick; nothing else may be coming to run it.
@@ -696,8 +696,9 @@ fn handle_clipboard(app: &mut LocalvectorApp, ctx: &egui::Context, textless_past
             false
         })
     });
-    // Only the system clipboard service reads what isn't text.
-    if let Some(id) = textless_paste.map(paste_command)
+    // Only the system clipboard service reads what is neither (copied files, a PDF), or says that
+    // there is nothing to paste.
+    if let Some(id) = textless.map(paste_command)
         && app.services.system_clipboard.is_some()
     {
         clip.push((id, None));

@@ -1,5 +1,5 @@
-//! The paste chords (egui reports every Cmd+V chord as a paste, not as its key) and the default
-//! shortcuts (no chord does two things).
+//! The paste chords (egui reports Cmd+V as what the clipboard holds, and as its key only when it
+//! holds neither text nor a picture) and the default shortcuts (no chord does two things).
 
 use egui::{Event, Key, Modifiers};
 use localvector_engine::Session;
@@ -61,10 +61,32 @@ fn a_paste_takes_the_command_of_the_v_chord_held() {
     // The Paste key, and Shift+Insert, paste.
     assert_eq!(shortcuts::paste_command(Modifiers::NONE), "edit.paste");
     assert_eq!(shortcuts::paste_command(Modifiers::SHIFT), "edit.paste");
-    // What isn't text: only the key's release is reported, with the chord's modifiers.
-    let mut chord = shortcuts::PasteChord::default();
-    let release = Event::Key { key: Key::V, physical_key: None, pressed: false, repeat: false, modifiers: cmd | Modifiers::SHIFT };
-    assert_eq!(chord.textless_paste(&[release]), Some(cmd | Modifiers::SHIFT));
+}
+
+/// A paste chord comes as its key when the clipboard holds neither text nor a picture: the press is
+/// the paste. Its repeats and its release are not, nor is a V typed, nor the chords that the
+/// shortcuts run from their key whatever the clipboard holds.
+#[test]
+fn a_paste_chord_that_comes_as_its_key_pastes_as_it_goes_down() {
+    let cmd = Modifiers::COMMAND;
+    let key = |key, pressed, repeat, modifiers| [Event::Key { key, physical_key: None, pressed, repeat, modifiers }];
+    assert_eq!(shortcuts::textless_paste(&key(Key::V, true, false, cmd)), Some(cmd));
+    assert_eq!(shortcuts::textless_paste(&key(Key::Paste, true, false, Modifiers::NONE)), Some(Modifiers::NONE));
+    let insert = shortcuts::textless_paste(&key(Key::Insert, true, false, Modifiers::SHIFT));
+    assert_eq!(insert, cfg!(windows).then_some(Modifiers::SHIFT), "Shift+Insert pastes on Windows");
+    for (what, event) in [
+        ("held", key(Key::V, true, true, cmd)),
+        ("let go", key(Key::V, false, false, cmd)),
+        ("typed", key(Key::V, true, false, Modifiers::NONE)),
+        ("Paste in Place, a shortcut of its own", key(Key::V, true, false, cmd | Modifiers::SHIFT)),
+        ("Insert alone", key(Key::Insert, true, false, Modifiers::NONE)),
+    ] {
+        assert_eq!(shortcuts::textless_paste(&event), None, "{what}");
+    }
+    // The text found meanwhile takes the key's place.
+    let mut events = key(Key::V, true, false, cmd);
+    shortcuts::give_text(&mut events, "words".into());
+    assert_eq!(events, [Event::Paste("words".into())]);
 }
 
 #[test]
