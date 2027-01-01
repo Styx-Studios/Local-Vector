@@ -323,6 +323,8 @@ fn a_pasted_bitmap_that_cant_be_read_off_the_ui_thread_reports_as_at_once() {
         for app in [&mut at_once, &mut app] {
             app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 20, "height": 20})).unwrap();
             app.run("edit.copy", json!({})).unwrap();
+            // The copy says that it never reached the clipboard; the paste is what is compared.
+            app.ui.status.clear();
             crate::menus::invoke(app, "edit.paste", json!({}));
             assert_eq!(app.placing.pending.len(), usize::from(app.placing.off_the_ui_thread));
             placed(app);
