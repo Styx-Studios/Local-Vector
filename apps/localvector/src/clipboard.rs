@@ -395,11 +395,13 @@ mod portable {
     #[cfg(target_os = "linux")]
     const TEXT_ONLY: &str = "this clipboard carries text only";
 
-    /// What arboard read, `None` when the clipboard holds nothing in that format.
+    /// What arboard read, `None` when the clipboard holds nothing in that format, or what it holds is
+    /// damaged (text that isn't UTF-8, a picture that can't be decoded), which no later read mends. On X11
+    /// arboard also says that there is nothing when the clipboard's owner doesn't answer in time.
     fn held<T>(read: Result<T, arboard::Error>) -> Result<Option<T>, String> {
         match read {
             Ok(held) => Ok(Some(held)),
-            Err(arboard::Error::ContentNotAvailable) => Ok(None),
+            Err(arboard::Error::ContentNotAvailable | arboard::Error::ConversionFailure) => Ok(None),
             Err(e) => Err(e.to_string()),
         }
     }
@@ -711,6 +713,17 @@ mod portable {
             fn advance(&self, by: Duration) {
                 self.0.set(self.0.get() + by);
             }
+        }
+
+        /// Damaged contents are nothing that can be pasted, as a bitmap that can't be converted is on
+        /// Windows; a clipboard another app has open is one that couldn't be read.
+        #[test]
+        fn damaged_contents_are_not_a_failed_read() {
+            assert_eq!(held(Ok(7)), Ok(Some(7)));
+            for nothing in [arboard::Error::ContentNotAvailable, arboard::Error::ConversionFailure] {
+                assert_eq!(held::<u8>(Err(nothing)), Ok(None));
+            }
+            assert!(held::<u8>(Err(arboard::Error::ClipboardOccupied)).is_err());
         }
 
         fn fail() -> Result<u8, String> {
