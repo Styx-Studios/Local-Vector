@@ -209,6 +209,8 @@ pub struct LocalvectorApp {
     pub(crate) palette_box: craft_palette::Palette,
     /// What is typed in its box, which the order of its list depends on.
     pub(crate) palette_query: String,
+    /// The arrows and the Enter pressed after a letter of the same pass, which wait for the list that letter finds.
+    pub(crate) palette_later: Vec<egui::Event>,
     /// Whether a screen mode put the window full screen (`chrome::sync_fullscreen`), so Normal
     /// Screen Mode takes it back out, and leaves a window the user made full screen as it is.
     pub(crate) fullscreen_for_mode: bool,

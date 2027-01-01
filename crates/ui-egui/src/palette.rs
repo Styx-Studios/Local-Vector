@@ -6,8 +6,10 @@
 use std::sync::Arc;
 
 use craft_palette::{Command, Labels};
+use egui::{Event, Key, Modifiers};
 use serde_json::json;
 
+use crate::answer_keys::Turn;
 use crate::{LocalvectorApp, menus};
 
 /// Commands in no menu that a pick does carry out: the Asset Export ones open their panel
@@ -205,6 +207,25 @@ fn typed_now(ctx: &egui::Context, placeholder: &str) -> Option<String> {
     })
 }
 
+/// Takes out of `events` the first arrow or Enter pressed after something that can change the box's text, and all that
+/// comes after it. The order of the list depends on the text, and is known only once the box has it.
+fn after_the_text(events: &mut Vec<Event>) -> Vec<Event> {
+    let mut typed = false;
+    let acts_on_the_list = |event: &Event| match event {
+        Event::Key { key: Key::Enter | Key::ArrowUp | Key::ArrowDown, pressed: true, modifiers, .. }
+            if modifiers.matches_logically(Modifiers::NONE) =>
+        {
+            typed
+        }
+        Event::Text(_) | Event::Paste(_) | Event::Cut | Event::Ime(_) | Event::Key { pressed: true, .. } => {
+            typed = true;
+            false
+        }
+        _ => false,
+    };
+    events.iter().position(acts_on_the_list).map_or_else(Vec::new, |at| events.split_off(at))
+}
+
 /// The palette, when open: runs what the user picked.
 pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
     // `ui.palette_open` is the flag the menus, the shortcuts and the control channel set; the box follows it.
@@ -224,13 +245,29 @@ pub fn show(app: &mut LocalvectorApp, ctx: &egui::Context) {
     let labels = Labels { placeholder: tl!("Search commands and tools…"), empty: tl!("No matching commands") };
     // Enter runs the first match: not the one that opened the box.
     let id = egui::Id::unique("palette-asked");
-    crate::answer_keys::asking(ctx, id, id);
+    let turn = crate::answer_keys::asking(ctx, id, id);
+    // `list` is in the order for the text the box had: what was pressed after a new letter waits for the next pass,
+    // which has the list that letter finds, and is heard there before that pass's own input.
+    let waited = std::mem::take(&mut app.palette_later);
+    app.palette_later = ctx.input_mut(|i| {
+        if turn == Turn::Ours {
+            let new = std::mem::replace(&mut i.events, waited);
+            i.events.extend(new);
+        }
+        after_the_text(&mut i.events)
+    });
     let ran = app.palette_box.show(ctx, &labels, &list);
     if let Some(query) = typed_now(ctx, labels.placeholder) {
-        // For the next pass, which is the one that draws the matches of a changed query.
+        // This pass drew the matches of the new query in the order for the old one: the next one puts them in theirs.
         app.palette_query = query;
+        ctx.request_repaint();
     }
     app.ui.palette_open = app.palette_box.is_open();
+    if !app.ui.palette_open {
+        app.palette_later.clear();
+    } else if !app.palette_later.is_empty() {
+        ctx.request_repaint();
+    }
     let Some(id) = ran else { return };
     if let Some(tool) = id.strip_prefix("tool:") {
         app.select_tool(tool);
@@ -386,6 +423,52 @@ mod tests {
         window.app.ui.palette_open = true;
         window.frame(vec![]);
         assert_eq!(window.app.palette_query, "");
+    }
+
+    /// A fast typist's letters and Enter can arrive in one frame: Enter runs the first match of the text with those
+    /// letters, in the order the box shows for it, and what comes after the Enter reaches nothing behind the box.
+    #[test]
+    fn letters_and_enter_in_one_frame_run_the_first_match_shown_for_them() {
+        let key = |key: Key, pressed| Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers: Modifiers::NONE };
+        let text = |text: &str| Event::Text(text.to_string());
+        let mut window = crate::test_window::Window::new();
+        let count = |window: &crate::test_window::Window| window.app.session.active().unwrap().doc.selectable_art().len();
+        let in_the_menus_order = commands(&window.app, &window.ctx, Lang::EN);
+        let first = craft_palette::filter("duplicate", &in_the_menus_order)[0];
+        assert_ne!(in_the_menus_order[first].id, "edit.duplicate", "only the order for the whole name puts it first");
+        let tool = window.app.session.tool_id().to_string();
+        let at_once = vec![text("duplicate"), key(Key::Enter, true)];
+        let in_two_bits = vec![text("dupli"), text("cate"), key(Key::Enter, true), key(Key::Enter, false), text("v")];
+        for (copies, events) in [(2, at_once), (3, in_two_bits)] {
+            window.app.ui.palette_open = true;
+            window.frame(vec![]);
+            window.frame(vec![]);
+            window.frame(events);
+            window.frame(vec![key(Key::Enter, false)]);
+            window.frame(vec![]);
+            assert_eq!((count(&window), window.app.ui.palette_open), (copies, false), "{}", window.app.ui.status);
+            assert!(window.app.palette_later.is_empty());
+        }
+        assert_eq!(window.app.session.tool_id(), tool);
+    }
+
+    /// What waits is what acts on the list after a change of the text, with all that follows it.
+    #[test]
+    fn only_what_acts_on_the_list_after_a_letter_waits() {
+        let key = |key: Key| Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+        let letter = || Event::Text("a".into());
+        for (events, stay) in [
+            (vec![key(Key::Enter)], 1),
+            (vec![key(Key::ArrowDown), key(Key::Enter), letter()], 3),
+            (vec![letter(), letter()], 2),
+            (vec![letter(), key(Key::Enter)], 1),
+            (vec![key(Key::ArrowDown), letter(), key(Key::ArrowDown), key(Key::Enter), letter()], 2),
+            (vec![key(Key::Backspace), key(Key::Enter)], 1),
+        ] {
+            let mut now = events.clone();
+            let later = after_the_text(&mut now);
+            assert_eq!((now.as_slice(), later.as_slice()), events.split_at(stay));
+        }
     }
 
     /// The name the menu shows finds the menu's command first, and what only a script or an agent can use isn't
