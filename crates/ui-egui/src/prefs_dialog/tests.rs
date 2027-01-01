@@ -422,3 +422,44 @@ fn check_for_updates_at_startup_is_a_checkbox_that_turns_the_preference_off() {
     assert!(!h.state().session.prefs.check_updates_at_startup);
     assert_eq!(h.state().ui.engine_prefs["checkUpdatesAtStartup"], json!(false));
 }
+
+/// A UI scale between two steps of its slider (a file or an agent can set one) is drawn and accepted with OK without
+/// changing, and a click on the slider still sets one of its steps.
+#[test]
+fn a_ui_scale_between_two_steps_stays_until_the_slider_moves() {
+    const SCALE: f64 = 1.1234;
+    let mut a = app();
+    a.run("prefs.set", json!({"values": {"uiScaling": SCALE}})).unwrap();
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    crate::theme::install_fonts(&ctx);
+    let frame = |a: &mut LocalvectorApp, events: Vec<egui::Event>| {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0));
+        let mut out = ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), ..Default::default() }, |ui| show(a, ui.ctx()));
+        out.textures_delta.clear();
+        out
+    };
+    open(&mut a, Some("User Interface"));
+    for _ in 0..3 {
+        frame(&mut a, vec![]);
+    }
+    assert_eq!(a.ui.dialog.as_ref().unwrap().fields["uiScaling"], json!(SCALE), "drawing the slider writes nothing");
+    confirm(&mut a).unwrap();
+    assert_eq!(a.session.prefs.ui_scaling, SCALE);
+
+    open(&mut a, Some("User Interface"));
+    frame(&mut a, vec![]);
+    let out = frame(&mut a, vec![]);
+    let nodes = &out.platform_output.accesskit_update.as_ref().expect("an accessibility tree").nodes;
+    let rail = nodes.iter().find(|(_, n)| n.role() == egui::accesskit::Role::Slider && n.max_numeric_value() == Some(2.0));
+    let b = rail.expect("the scale's slider").1.bounds().expect("bounds");
+    let at = egui::pos2((b.x0 + 0.8 * (b.x1 - b.x0)) as f32, ((b.y0 + b.y1) * 0.5) as f32);
+    let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    frame(&mut a, vec![egui::Event::PointerMoved(at)]);
+    frame(&mut a, vec![button(true)]);
+    frame(&mut a, vec![button(false)]);
+    confirm(&mut a).unwrap();
+    let scale = a.session.prefs.ui_scaling;
+    let steps = (scale - 0.75) / 0.05;
+    assert!(scale > 1.5 && (steps - steps.round()).abs() < 1e-6, "{scale} is a step near the click");
+}

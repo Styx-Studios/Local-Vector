@@ -388,6 +388,22 @@ pub(crate) fn traced(app: &LocalvectorApp, r: &Value) {
     set_pstate(&ctx, "image-trace", st);
 }
 
+/// The most colors the Flat Logo mode offers. It finds a handful of flat ones: more than ten is almost always noise.
+const LOGO_COLORS: u32 = 10;
+
+/// The person picked `mode`: `params` with it, and without what it has no use for.
+fn set_mode(params: &mut Value, mode: &str) {
+    // Only Color mode uses a color group.
+    if mode != "color" {
+        params["colorGroup"] = Value::Null;
+    }
+    if mode == "logo" {
+        let most = u64::from(LOGO_COLORS);
+        params["colors"] = json!(params["colors"].as_u64().unwrap_or(most).min(most));
+    }
+    params["mode"] = json!(mode);
+}
+
 fn slider(ui: &mut Ui, label: &str, v: &mut f64, range: std::ops::RangeInclusive<f64>, suffix: &str) -> (bool, bool) {
     let mut out = (false, false);
     ui.horizontal(|ui| {
@@ -396,7 +412,10 @@ fn slider(ui: &mut Ui, label: &str, v: &mut f64, range: std::ops::RangeInclusive
         let t = crate::theme::Tokens::get(ui.ctx());
         ui.visuals_mut().widgets.inactive.bg_fill = t.input_border;
         ui.visuals_mut().selection.bg_fill = t.accent;
-        let r = ui.add(egui::Slider::new(v, range).suffix(suffix).integer().trailing_fill(true)).labelled_by(name.id);
+        // `Edits`: the whole numbers are for what the person sets. Settings with a fraction (from a command or a saved
+        // preset) would otherwise be rounded, and the object traced again, only because the panel is open.
+        let slider = egui::Slider::new(v, range).suffix(suffix).integer().clamping(egui::SliderClamping::Edits);
+        let r = ui.add(slider.trailing_fill(true)).labelled_by(name.id);
         if cfg!(test) {
             ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(("trace-slider", label)), r.rect));
         }
@@ -609,11 +628,7 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
         let label = MODES.iter().find(|m| m.0 == mode).map_or("Black and White", |m| m.1);
         let labels: Vec<&str> = MODES.iter().map(|m| m.1).collect();
         if let Some(i) = widgets::dropdown(ui, "it-mode", label, &labels, 170.0) {
-            // Only Color mode uses a color group.
-            if MODES[i].0 != "color" {
-                st.params["colorGroup"] = Value::Null;
-            }
-            st.params["mode"] = json!(MODES[i].0);
+            set_mode(&mut st.params, MODES[i].0);
             st.preset = "Custom".into();
             retrace = true;
         }
@@ -668,8 +683,7 @@ pub fn show(app: &mut LocalvectorApp, ui: &mut Ui) {
     let (key, label, range, suffix) = match mode.as_str() {
         "blackAndWhite" => ("threshold", tl!("Threshold"), 0.0..=255.0, ""),
         "grayscale" => ("colors", tl!("Grays"), 2.0..=256.0, ""),
-        // Flat Logo finds a handful of flat colours: more than ten is almost always noise.
-        "logo" => ("colors", tl!("Colors"), 2.0..=10.0, ""),
+        "logo" => ("colors", tl!("Colors"), 2.0..=f64::from(LOGO_COLORS), ""),
         _ if matches!(palette.as_str(), "fullTone" | "automatic") => ("colorDetail", tl!("Colors"), 0.0..=100.0, "%"),
         _ => ("colors", tl!("Colors"), 2.0..=256.0, ""),
     };

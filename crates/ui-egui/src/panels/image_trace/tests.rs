@@ -422,6 +422,47 @@ fn sketch_adjustment_sliders_retrace_on_release() {
     }
 }
 
+/// Settings with a fraction, which a command can give, are shown without a change: nothing is traced again and there is
+/// no undo step until the person moves a slider.
+#[test]
+fn settings_with_a_fraction_stay_while_the_panel_only_shows_them() {
+    let mut app = traced_app();
+    let settings = json!({"paths": 33.5, "corners": 61.25, "strokes": true, "strokeWidth": 7.5});
+    app.run("imageTrace.make", json!({"preset": "Default", "params": settings})).unwrap();
+    open_settings(&mut app);
+    assert!(app.ui.image_trace_preview, "a changed setting would be traced at once");
+    let before = target(&app).2.unwrap();
+    for (key, value) in settings.as_object().unwrap() {
+        assert_eq!(&before["params"][key], value, "{key}");
+    }
+    let steps = app.session.active().unwrap().history.undo.len();
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    assert_eq!(pstate::<TraceUi>(&ctx, "image-trace").params, before["params"]);
+    assert_eq!(target(&app).2.unwrap(), before);
+    assert_eq!(app.session.active().unwrap().history.undo.len(), steps);
+}
+
+/// Flat Logo offers at most ten colors: the mode picked with more asked for brings them down to ten.
+#[test]
+fn the_flat_logo_mode_takes_at_most_ten_colors() {
+    let mut app = traced_app();
+    app.run("imageTrace.make", json!({"preset": "Default", "params": {"mode": "color", "colors": 40}})).unwrap();
+    open_settings(&mut app);
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    frame(&mut app, &ctx, vec![]);
+    let (from, to) = (MODES.iter().find(|m| m.0 == "color").unwrap().1, MODES.iter().find(|m| m.0 == "logo").unwrap().1);
+    click(&mut app, &ctx, from);
+    click(&mut app, &ctx, to);
+    frame(&mut app, &ctx, vec![]);
+    let params = target(&app).2.unwrap()["params"].clone();
+    assert_eq!((&params["mode"], &params["colors"]), (&json!("logo"), &json!(10)));
+}
+
 /// Holding the eye button next to View down lists the selected Image Trace object for the
 /// canvas to draw with its source image; releasing it shows the object's View again. The
 /// document, its View and the undo history stay as they were. With a plain image selected the
