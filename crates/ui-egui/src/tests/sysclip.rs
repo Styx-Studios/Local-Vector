@@ -115,6 +115,10 @@ fn count(app: &LocalvectorApp) -> usize {
     app.session.active().unwrap().doc.layers[0].children().unwrap().len()
 }
 
+fn undo_steps(app: &LocalvectorApp) -> usize {
+    app.session.active().unwrap().history.undo.len()
+}
+
 /// An egui `PasteImage` from the host is the signal to read the rich system clipboard: it must
 /// paste the bitmap even when no paste chord or text event came with it.
 #[test]
@@ -657,6 +661,47 @@ fn a_held_paste_chord_pastes_once_what_is_not_text() {
     frame(&mut app, vec![]);
     assert_eq!(hold(&mut app, &Seen::Nothing), 0);
     assert!(app.ui.status.contains("clipboard is empty"), "{}", app.ui.status);
+}
+
+/// One press of Cmd+V that comes as its key pastes once, in one undo step: from the keyboard and from
+/// the input `ui.key` and the native menu make of the chord.
+#[test]
+fn a_paste_chord_that_comes_as_its_key_pastes_once() {
+    let (v, cmd) = (egui::Key::V, egui::Modifiers::COMMAND);
+    let typed = vec![key(v, true, cmd), key(v, false, cmd)];
+    let sent = crate::native_menu::key_events(egui::KeyboardShortcut::new(cmd, v), || None);
+    for (what, events) in [("typed", typed), ("sent", sent)] {
+        let (mut app, board) = app();
+        frame(&mut app, vec![]);
+        copy_elsewhere(&board, vec![(PNG, blue_png())]);
+        let steps = undo_steps(&app);
+        frame(&mut app, events);
+        frame(&mut app, vec![]);
+        assert_eq!((count(&app), undo_steps(&app) - steps), (1, 1), "{what}");
+    }
+}
+
+/// A browser reports the chord's key beside the Paste or PasteImage event of what the clipboard holds:
+/// one paste. Its key alone, with no service to read the clipboard, pastes the app's copy once.
+#[test]
+fn a_paste_event_beside_its_key_pastes_once() {
+    let (v, cmd) = (egui::Key::V, egui::Modifiers::COMMAND);
+    let picture = || egui::Event::PasteImage(Arc::new(egui::ColorImage::filled([4, 2], egui::Color32::BLUE)));
+    let svg = || egui::Event::Paste(r#"<svg xmlns="http://www.w3.org/2000/svg"><circle cx="5" cy="5" r="5"/></svg>"#.into());
+    for held in [cmd, cmd | egui::Modifiers::SHIFT] {
+        for (what, event) in [("art as text", Some(svg())), ("a picture", Some(picture())), ("the key alone", None)] {
+            let mut app = LocalvectorApp::new(Session::new(), Default::default());
+            run(&mut app, "file.new", json!({"width": 400, "height": 300}));
+            frame(&mut app, vec![]);
+            copy_rect(&mut app);
+            let steps = undo_steps(&app);
+            let mut events = vec![egui::Event::ModifiersChanged(held), key(v, true, held)];
+            events.extend(event);
+            frame(&mut app, events);
+            frame(&mut app, vec![key(v, false, held), egui::Event::ModifiersChanged(egui::Modifiers::NONE)]);
+            assert_eq!((count(&app), undo_steps(&app) - steps), (2, 1), "{what}, Shift held: {}", held.shift);
+        }
+    }
 }
 
 /// Text on the clipboard comes as one Paste event, which pastes once. Nothing tells the repeats of a

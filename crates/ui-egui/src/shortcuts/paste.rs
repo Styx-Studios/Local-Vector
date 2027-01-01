@@ -51,6 +51,17 @@ pub(crate) fn textless_paste(events: &[egui::Event]) -> Option<Modifiers> {
     textless_press(events).map(|(_, held)| held)
 }
 
+/// Take the presses of a paste chord out of `events` once it is handled as a paste: the shortcuts would
+/// run the chord's command from its key as well, and paste twice. `brought`: a Paste or PasteImage event
+/// came too, which any V chord asks for (Cmd+Shift+V, Paste in Place), and a host such as a browser
+/// reports beside the key. Without one, the key of such a chord is its own shortcut's.
+pub(super) fn take_presses(events: &mut Vec<egui::Event>, brought: bool) {
+    events.retain(|e| match e {
+        egui::Event::Key { key, pressed: true, modifiers, .. } => !(pastes(*key, *modifiers) || (brought && modifiers.command && *key == Key::V)),
+        _ => true,
+    });
+}
+
 /// Make the paste chord that came in `events` as its key the paste of `text`. The event takes the
 /// key's place: with both, the Type tool would paste twice.
 pub(crate) fn give_text(events: &mut [egui::Event], text: String) {

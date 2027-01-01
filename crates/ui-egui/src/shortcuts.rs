@@ -16,7 +16,7 @@ mod paste;
 mod presentation;
 mod typing;
 
-use paste::unclip_chords;
+use paste::{take_presses, unclip_chords};
 pub(crate) use paste::{give_text, paste_command, textless_paste};
 pub(crate) use presentation::presentation_step;
 use presentation::{escape_pair_id, escape_press, escape_resets_rotation, presentation_keys};
@@ -629,14 +629,25 @@ fn nudge_and_clear(app: &mut LocalvectorApp, ctx: &egui::Context, rows_keys: boo
 
 /// Route clipboard events to the system clipboard or the app's rich-format paste path.
 fn handle_clipboard(app: &mut LocalvectorApp, ctx: &egui::Context) {
-    // A paste chord the host found neither text nor a picture for comes as its key.
-    let textless = ctx.input(|i| textless_paste(&i.events));
+    let service = app.services.system_clipboard.is_some();
+    // A paste chord the host found neither text nor a picture for comes as its key. Only the system
+    // clipboard service reads what is neither (copied files, a PDF), or says that there is nothing to
+    // paste: without it the key is left to the shortcuts. Text that came is the paste, key or not.
+    let textless = ctx.input_mut(|i| {
+        let text = i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)));
+        let brought = text || i.events.iter().any(|e| matches!(e, egui::Event::PasteImage(_)));
+        let textless = textless_paste(&i.events).filter(|_| service && !text);
+        if brought || textless.is_some() {
+            take_presses(&mut i.events, brought);
+        }
+        textless
+    });
     // A clipboard image (eframe's `clipboard` feature, 0.37): the host's text paste path never
     // carries it. With the app's rich-format `SystemClipboard`, it is only the signal that the
     // clipboard holds no text — the next tick invokes Paste, whose `adopt_system_clipboard` reads
     // the formats once (never paste twice). Without one (the web/simple host), turn the pixels
     // into a PNG flavour and paste that.
-    let image_paste = app.services.system_clipboard.is_none();
+    let image_paste = !service;
     let mut pasted_image: Option<Vec<u8>> = None;
     let mut read_image_formats = false;
     // `MiddleClickPaste` is deliberately left in `i.events`: the Type tool above already took it,
@@ -696,13 +707,7 @@ fn handle_clipboard(app: &mut LocalvectorApp, ctx: &egui::Context) {
             false
         })
     });
-    // Only the system clipboard service reads what is neither (copied files, a PDF), or says that
-    // there is nothing to paste.
-    if let Some(id) = textless.map(paste_command)
-        && app.services.system_clipboard.is_some()
-    {
-        clip.push((id, None));
-    }
+    clip.extend(textless.map(|held| (paste_command(held), None)));
     for (id, text) in clip {
         app.clipboard_in = text.map(|t| Flavour { mime: TEXT, data: t.into_bytes() });
         crate::menus::invoke(app, id, json!({}));
