@@ -4226,6 +4226,9 @@ swatch	Bright Violet	ビビッドバイオレット
 @msg	Convert to Shape: no rectangles or ellipses selected	シェイプに変換: 長方形または楕円形が選択されていません
 @msg	image would be too large; lower the resolution	画像が大きくなりすぎるため、解像度を下げてください
 @msg	clipboard is empty	クリップボードが空です
+@msg	the clipboard has nothing that can be pasted	クリップボードに貼り付けられるものがありません
+@msg	the clipboard couldn't be read	クリップボードを読み取れませんでした
+@msg	The clipboard couldn't be read, so an earlier copy was pasted	クリップボードを読み取れなかったため、以前のコピーを貼り付けました
 @msg	no anchor points selected	アンカーポイントが選択されていません
 @msg	select at least two objects	オブジェクトを 2 つ以上選択してください
 @msg	exit isolation mode first	先に分離モードを終了してください

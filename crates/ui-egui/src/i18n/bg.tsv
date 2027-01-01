@@ -4021,6 +4021,9 @@ axis	Both	И двете
 @msg	choose a folder to export to	изберете папка за експортиране
 @msg	choose a location for the package	изберете местоположение за пакета
 @msg	clipboard is empty	клипбордът е празен
+@msg	the clipboard has nothing that can be pasted	в клипборда няма нищо, което може да се постави
+@msg	the clipboard couldn't be read	клипбордът не можа да бъде прочетен
+@msg	The clipboard couldn't be read, so an earlier copy was pasted	Клипбордът не можа да бъде прочетен, затова беше поставено по-ранно копие
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` не е цвят като "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: най-много {MAX_TABLE} цвята
 @msg	command `{0}` is not available right now: {1}	команда `{0}` не е налична в момента: {1}

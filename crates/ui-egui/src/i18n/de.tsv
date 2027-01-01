@@ -4066,6 +4066,9 @@ theme	Appearance	Erscheinungsbild
 @msg	choose a folder to export to	wählen Sie einen Ordner für den Export
 @msg	choose a location for the package	wählen Sie einen Speicherort für das Paket
 @msg	clipboard is empty	die Zwischenablage ist leer
+@msg	the clipboard has nothing that can be pasted	die Zwischenablage enthält nichts, was eingefügt werden kann
+@msg	the clipboard couldn't be read	die Zwischenablage konnte nicht gelesen werden
+@msg	The clipboard couldn't be read, so an earlier copy was pasted	Die Zwischenablage konnte nicht gelesen werden, daher wurde eine frühere Kopie eingefügt
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` ist keine Farbe wie "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: höchstens {MAX_TABLE} Farben
 @msg	command `{0}` is not available right now: {1}	der Befehl `{0}` ist derzeit nicht verfügbar: {1}

@@ -194,7 +194,9 @@ impl LocalvectorApp {
         // The menu bar does nothing while a file dialog is open (`native_menu`): a key that raced it
         // going inert is dropped.
         if !keys.is_empty() && !self.file_dialog_open() {
-            let events: Vec<egui::Event> = keys.into_iter().flat_map(|k| native_menu::key_events(k, || self.system_clipboard_text())).collect();
+            // A clipboard that couldn't be read leaves the chord its key, whose paste reads it again and says so.
+            let events: Vec<egui::Event> =
+                keys.into_iter().flat_map(|k| native_menu::key_events(k, || self.read_clipboard_text().ok().flatten())).collect();
             raw.events.splice(0..0, events);
         }
         for e in &raw.events {

@@ -141,8 +141,8 @@ impl LocalvectorApp {
         {
             self.last_pathfinder = Some(op.to_string());
         }
-        if r.is_ok() && matches!(id, "edit.copy" | "edit.cut") {
-            self.publish_clipboard();
+        if r.is_ok() {
+            self.clipboard_command_ran(id);
         }
         self.sync_views();
         // File › Revert replaces the document in its tab, keeps the tab's view and starts the tool afresh.

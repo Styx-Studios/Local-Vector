@@ -4411,6 +4411,9 @@ imageTrace	Outline	Obris
 @msg	choose a folder to export to	odaberite folder za izvoz
 @msg	choose a location for the package	odaberite lokaciju za paket
 @msg	clipboard is empty	međuspremnik je prazan
+@msg	the clipboard has nothing that can be pasted	u međuspremniku nema ničega što se može zalijepiti
+@msg	the clipboard couldn't be read	međuspremnik se nije mogao pročitati
+@msg	The clipboard couldn't be read, so an earlier copy was pasted	Međuspremnik se nije mogao pročitati, pa je zalijepljena ranija kopija
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` nije boja poput "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: najviše {MAX_TABLE} boja
 @msg	command `{0}` is not available right now: {1}	naredba `{0}` trenutno nije dostupna: {1}

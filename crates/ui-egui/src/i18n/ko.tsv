@@ -4153,6 +4153,9 @@ theme	Appearance	외관
 @msg	Convert to Shape: no rectangles or ellipses selected	모양으로 변환: 선택한 사각형이나 타원이 없습니다
 @msg	image would be too large; lower the resolution	이미지가 너무 커집니다. 해상도를 낮추세요
 @msg	clipboard is empty	클립보드가 비어 있습니다
+@msg	the clipboard has nothing that can be pasted	클립보드에 붙여넣을 수 있는 내용이 없습니다
+@msg	the clipboard couldn't be read	클립보드를 읽을 수 없었습니다
+@msg	The clipboard couldn't be read, so an earlier copy was pasted	클립보드를 읽을 수 없어 이전에 복사한 내용을 붙여넣었습니다
 @msg	no anchor points selected	선택한 앵커 포인트가 없습니다
 @msg	select at least two objects	개체를 두 개 이상 선택하세요
 @msg	exit isolation mode first	먼저 격리 모드를 종료하세요

@@ -25,16 +25,18 @@ pub trait SystemClipboard {
     fn write(&mut self, flavours: &[Flavour]) -> Result<(), String>;
     /// Does the clipboard still hold what [`Self::write`] last put there (nothing copied since)?
     fn holds_ours(&mut self) -> bool;
-    /// The first of `mimes` the clipboard holds; `image/*` is any bitmap (returned as PNG, BMP…).
-    fn read(&mut self, mimes: &[&'static str]) -> Option<Flavour>;
+    /// The first of `mimes` the clipboard holds, `None` when it holds none of them; `image/*` is any
+    /// bitmap (returned as PNG, BMP…). Err: what it holds can't be known, or couldn't be read (another
+    /// app has it open).
+    fn read(&mut self, mimes: &[&'static str]) -> Result<Option<Flavour>, String>;
     /// Does the clipboard hold one of `mimes`? Cheap enough to ask a few times a second.
     fn has(&mut self, mimes: &[&'static str]) -> bool;
     /// [`Self::read`], except that a bitmap the host converts to PNG (Windows' device-independent
     /// bitmap, the image Linux gives) comes back as the work that converts it
     /// ([`ClipboardRead::Later`]), for a paste that runs it off the UI thread. By default every
     /// flavour is read at once.
-    fn read_deferred(&mut self, mimes: &[&'static str]) -> Option<ClipboardRead> {
-        self.read(mimes).map(ClipboardRead::Now)
+    fn read_deferred(&mut self, mimes: &[&'static str]) -> Result<Option<ClipboardRead>, String> {
+        self.read(mimes).map(|f| f.map(ClipboardRead::Now))
     }
     /// A number that is another one each time any app replaces or empties what the clipboard holds,
     /// where the system keeps one. It needs no access to the clipboard, which another app may have open.
@@ -82,6 +84,8 @@ pub(crate) struct Publishing {
     shared: Option<Shared>,
     /// The system clipboard's number when the Type tool last copied, before that copy reached it.
     type_copied_at: Option<u64>,
+    /// What the status bar says once the paste under way has run ([`LocalvectorApp::without_the_clipboard`]).
+    pub(crate) note: Option<&'static str>,
 }
 
 /// A copy of the app's, or of another app's that a paste loaded, as it came to the internal clipboard.
@@ -95,9 +99,25 @@ struct Shared {
     held: bool,
 }
 
-/// Why nothing is pasted when the system clipboard holds nothing Paste can take and the internal one
-/// is older than that: the engine's words for a Paste with nothing copied.
-pub(crate) const NOTHING: &str = "clipboard is empty";
+/// Why nothing is pasted when the system clipboard holds nothing Paste can take (it is empty, or holds
+/// files that are no art) and the internal one is empty or older than that.
+pub(crate) const NOTHING: &str = "the clipboard has nothing that can be pasted";
+
+/// Why nothing is pasted when the system clipboard couldn't be read and the internal one is empty.
+pub(crate) const UNREADABLE: &str = "the clipboard couldn't be read";
+
+/// What the status bar says of a paste that took the internal clipboard because the system's couldn't be
+/// read, when something else was copied since.
+pub(crate) const EARLIER_COPY: &str = "The clipboard couldn't be read, so an earlier copy was pasted";
+
+/// What a Paste does without the system clipboard: it takes the internal one, with what the status bar
+/// then says, or pastes nothing, for the reason given.
+pub(crate) type Fallback = Result<Option<&'static str>, &'static str>;
+
+/// `why` as the status bar says it of a Paste that pasted nothing.
+pub(crate) fn not_pasted(why: impl std::fmt::Display) -> String {
+    format!("Couldn't paste from the clipboard: {why}")
+}
 
 impl Publishing {
     /// Whether the latest Copy or Cut still has formats waiting to be written to the system clipboard.
@@ -282,7 +302,7 @@ impl LocalvectorApp {
     /// clipboard (centred in the view). What we published ourselves keeps the lossless internal
     /// copy, and so does what we are still making the formats of. An error means nothing should be
     /// pasted: also when the system clipboard holds nothing Paste can take and the internal copy is
-    /// older than that ([`Self::internal_copy_is_old`]).
+    /// older than that ([`Self::without_the_clipboard`]).
     pub(crate) fn adopt_system_clipboard(&mut self) -> Result<(), String> {
         self.adopt_system_clipboard_or_defer(false).map(drop)
     }
@@ -295,48 +315,37 @@ impl LocalvectorApp {
         // A paste command may run before the next tick consumes an image signal: this is that
         // paste, so a queued `PasteImage` must not read the clipboard a second time.
         self.clipboard_image_request = None;
+        self.clipboard_publishing.note = None;
         let pasted = self.clipboard_in.take();
         let center = self.view().map(|v| [v.center.x, v.center.y]);
         // Before the read: a copy made during it is a later one.
         let stamp = self.clipboard_stamp();
         let mut read_here = false;
-        let (cmd, params) = match (pasted, self.services.system_clipboard.as_mut()) {
-            (Some(f), _) if defer && imports_as_image(f.mime) => return Ok(Some(Box::new(move || Some(f)))),
+        let (cmd, params) = match pasted {
+            Some(f) if defer && imports_as_image(f.mime) => return Ok(Some(Box::new(move || Some(f)))),
             // A picture or file the host read from the paste.
-            (Some(f), _) if f.mime != TEXT => import_command(&f, center),
-            (_, Some(cb)) => {
-                if self.clipboard_publishing.pending || cb.holds_ours() {
+            Some(f) if f.mime != TEXT => import_command(&f, center),
+            _ if self.services.system_clipboard.is_some() => {
+                if self.clipboard_publishing.pending || self.services.system_clipboard.as_mut().is_some_and(|cb| cb.holds_ours()) {
                     return Ok(None);
                 }
-                let mut read = |mimes: &[&'static str]| if defer { cb.read_deferred(mimes) } else { cb.read(mimes).map(ClipboardRead::Now) };
-                let f = match read(&PASTE_ORDER) {
-                    Some(ClipboardRead::Now(f)) => f,
+                let read = self.read_for_paste(defer);
+                let unreadable = read.is_err();
+                match read.unwrap_or_default() {
                     Some(ClipboardRead::Later(make)) => return Ok(Some(make)),
-                    None if self.internal_copy_is_old() => return Err(format!("Couldn't paste from the clipboard: {NOTHING}")),
-                    None => return Ok(None),
-                };
-                // Text that only names a picture (its address, or its image markup) goes with a
-                // browser's copied picture: the picture.
-                let text = String::from_utf8_lossy(&f.data);
-                // Blank text is what some hosts put beside a copied picture. It is not the paste.
-                let f = if f.mime == TEXT && (text.trim().is_empty() || names_a_picture(&text)) {
-                    match read(&[BITMAP]) {
-                        Some(ClipboardRead::Now(picture)) => picture,
-                        // The text, when the picture can't be made.
-                        Some(ClipboardRead::Later(make)) => return Ok(Some(Box::new(move || make().or(Some(f))))),
-                        None => f,
+                    Some(ClipboardRead::Now(f)) if defer && imports_as_image(f.mime) => return Ok(Some(Box::new(move || Some(f)))),
+                    Some(ClipboardRead::Now(f)) => {
+                        read_here = true;
+                        import_command(&f, center)
                     }
-                } else {
-                    f
-                };
-                if defer && imports_as_image(f.mime) {
-                    return Ok(Some(Box::new(move || Some(f))));
+                    None => {
+                        self.clipboard_publishing.note = self.without_the_clipboard(unreadable).map_err(not_pasted)?;
+                        return Ok(None);
+                    }
                 }
-                read_here = true;
-                import_command(&f, center)
             }
             // Text only: SVG markup is art, other text is left alone.
-            (pasted, None) => {
+            pasted => {
                 let text =
                     pasted.map(|f| String::from_utf8_lossy(&f.data).into_owned()).or_else(|| self.services.clipboard_read.as_mut().and_then(|f| f()));
                 let Some(text) = text.filter(|t| looks_like_svg(t)) else { return Ok(None) };
@@ -349,12 +358,73 @@ impl LocalvectorApp {
         };
         if let Err(e) = self.session.execute(cmd, &params) {
             self.clipboard_published = None;
-            return Err(format!("Couldn't paste from the clipboard: {e}"));
+            return Err(not_pasted(e));
         }
         if read_here {
             self.share_clipboard(stamp, true);
         }
         Ok(None)
+    }
+
+    /// What the system clipboard holds for a Paste, `None` when it is nothing Paste can take; with
+    /// `defer`, as [`SystemClipboard::read_deferred`] reads it. A failure is logged here.
+    fn read_for_paste(&mut self, defer: bool) -> Result<Option<ClipboardRead>, String> {
+        let Some(cb) = self.services.system_clipboard.as_mut() else { return Ok(None) };
+        let mut read = |mimes: &[&'static str]| {
+            let held = if defer { cb.read_deferred(mimes) } else { cb.read(mimes).map(|f| f.map(ClipboardRead::Now)) };
+            held.inspect_err(|e| log::warn!("the system clipboard couldn't be read for a paste: {e}"))
+        };
+        let f = match read(&PASTE_ORDER)? {
+            Some(ClipboardRead::Now(f)) if f.mime == TEXT => f,
+            other => return Ok(other),
+        };
+        let (blank, names) = {
+            let text = String::from_utf8_lossy(&f.data);
+            (text.trim().is_empty(), names_a_picture(&text))
+        };
+        // Blank text is what some hosts put beside a copied picture. It is not the paste.
+        if blank {
+            return read(&[BITMAP]);
+        }
+        if !names {
+            return Ok(Some(ClipboardRead::Now(f)));
+        }
+        // Text that only names a picture (its address, or its image markup) goes with a browser's copied
+        // picture: the picture, or the text when there is none or it can't be made.
+        Ok(Some(match read(&[BITMAP]) {
+            Ok(Some(ClipboardRead::Now(picture))) => ClipboardRead::Now(picture),
+            Ok(Some(ClipboardRead::Later(make))) => ClipboardRead::Later(Box::new(move || make().or(Some(f)))),
+            Ok(None) | Err(_) => ClipboardRead::Now(f),
+        }))
+    }
+
+    /// What a Paste does when the system clipboard brought nothing: it holds nothing Paste can take, or it
+    /// couldn't be read (`unreadable`), which says nothing of what it holds. The internal clipboard is
+    /// pasted while it is the last copy known, and not once it is known to be older than what the system
+    /// clipboard holds ([`Self::internal_copy_is_old`]), unless that couldn't be read: then it is, and the
+    /// status bar says so.
+    pub(crate) fn without_the_clipboard(&mut self, unreadable: bool) -> Fallback {
+        // Without a document, the paste says so itself.
+        if self.session.clipboard.is_empty() && self.session.active().is_some() {
+            return Err(if unreadable { UNREADABLE } else { NOTHING });
+        }
+        match (self.internal_copy_is_old(), unreadable) {
+            (false, _) => Ok(None),
+            (true, true) => Ok(Some(EARLIER_COPY)),
+            (true, false) => Err(NOTHING),
+        }
+    }
+
+    /// After command `id` ran: Copy and Cut go to the system clipboard ([`Self::publish_clipboard`]), and
+    /// a Paste says in the status bar where its art came from when that may not be what the user expects.
+    pub(crate) fn clipboard_command_ran(&mut self, id: &str) {
+        if matches!(id, "edit.copy" | "edit.cut") {
+            self.publish_clipboard();
+        } else if id.starts_with("edit.paste")
+            && let Some(note) = self.clipboard_publishing.note.take()
+        {
+            self.status(note);
+        }
     }
 
     /// The system clipboard's number now ([`SystemClipboard::stamp`]).
@@ -371,10 +441,11 @@ impl LocalvectorApp {
     /// Whether the system clipboard was replaced or emptied after the copy on the internal one, so
     /// that pasting it would bring back what the user no longer has copied: a password manager
     /// clears the clipboard, files that are not art were copied. To be asked only when the system
-    /// clipboard holds nothing Paste can take, which alone doesn't tell: the clipboard may not take
+    /// clipboard brought nothing for a Paste, which alone doesn't tell: the clipboard may not take
     /// the app's copies at all, and then the internal one is the last. Where the system keeps no
-    /// number, a copy it is known to have held and holds no more is old.
-    pub(crate) fn internal_copy_is_old(&mut self) -> bool {
+    /// number, a copy it is known to have held is old, unless it still holds it
+    /// ([`SystemClipboard::holds_ours`]).
+    fn internal_copy_is_old(&mut self) -> bool {
         let now = self.clipboard_stamp();
         let Some(shared) = &self.clipboard_publishing.shared else { return false };
         let replaced = match (shared.stamp, now) {
@@ -398,12 +469,12 @@ impl LocalvectorApp {
         if self.services.system_clipboard.is_none() && self.services.clipboard_read.is_none() {
             return Some(own);
         }
-        let text = self.written_clipboard_text();
+        self.wait_for_formats();
         let copied_at = self.clipboard_publishing.type_copied_at;
         if copied_at.is_some() && copied_at == self.clipboard_stamp() {
             return Some(own);
         }
-        text.map(|t| t.replace("\r\n", "\n"))
+        self.system_clipboard_text().map(|t| t.replace("\r\n", "\n"))
     }
 
     /// Before a paste whose flavour was made off the UI thread ([`crate::placing::adopt_for_paste`]):
@@ -413,7 +484,7 @@ impl LocalvectorApp {
         let (cmd, params) = import_command(f, center);
         self.session.execute(cmd, &params).map(drop).map_err(|e| {
             self.clipboard_published = None;
-            format!("Couldn't paste from the clipboard: {e}")
+            not_pasted(e)
         })
     }
 
@@ -423,24 +494,40 @@ impl LocalvectorApp {
         let params = json!({ "mime": mime, "center": center });
         read.and_then(|read| self.session.import_image_read(read, &params).map(drop).map_err(|e| e.to_string())).map_err(|e| {
             self.clipboard_published = None;
-            format!("Couldn't paste from the clipboard: {e}")
+            not_pasted(e)
         })
     }
 
     /// The text on the system clipboard once the formats a Copy or Cut is making are written, for a
     /// paste into a text field or type.
     pub(crate) fn written_clipboard_text(&mut self) -> Option<String> {
-        // Only other copies' formats are ahead of them on the worker ([`Self::publish_clipboard`]).
-        background::wait_until(self, |app| !app.clipboard_publishing.pending);
+        self.wait_for_formats();
         self.system_clipboard_text()
     }
 
-    /// The text on the system clipboard, if any.
+    /// Wait until the formats a Copy or Cut is making are written. Only other copies' formats are ahead
+    /// of them on the worker ([`Self::publish_clipboard`]).
+    fn wait_for_formats(&mut self) {
+        background::wait_until(self, |app| !app.clipboard_publishing.pending);
+    }
+
+    /// The text on the system clipboard, if any, for a paste: when it couldn't be read, the status bar
+    /// says so.
     pub(crate) fn system_clipboard_text(&mut self) -> Option<String> {
-        match self.services.system_clipboard.as_mut() {
-            Some(cb) => cb.read(&[TEXT]).map(|f| String::from_utf8_lossy(&f.data).into_owned()),
-            None => self.services.clipboard_read.as_mut().and_then(|read| read()),
+        let text = self.read_clipboard_text();
+        if text.is_err() {
+            self.status(not_pasted(UNREADABLE));
         }
+        text.ok().flatten()
+    }
+
+    /// The text on the system clipboard, if any. A failure is logged here.
+    pub(crate) fn read_clipboard_text(&mut self) -> Result<Option<String>, String> {
+        let Some(cb) = self.services.system_clipboard.as_mut() else {
+            return Ok(self.services.clipboard_read.as_mut().and_then(|read| read()));
+        };
+        let held = cb.read(&[TEXT]).inspect_err(|e| log::warn!("the system clipboard's text couldn't be read: {e}"))?;
+        Ok(held.map(|f| String::from_utf8_lossy(&f.data).into_owned()))
     }
 
     /// Does the system clipboard hold something Paste can take (with nothing copied in the app)?

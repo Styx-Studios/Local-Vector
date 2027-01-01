@@ -4188,6 +4188,9 @@ axis	Both	Оба
 @msg	choose a folder to export to	выберите папку для экспорта
 @msg	choose a location for the package	выберите расположение для пакета
 @msg	clipboard is empty	буфер обмена пуст
+@msg	the clipboard has nothing that can be pasted	в буфере обмена нет ничего, что можно вставить
+@msg	the clipboard couldn't be read	не удалось прочитать буфер обмена
+@msg	The clipboard couldn't be read, so an earlier copy was pasted	Не удалось прочитать буфер обмена, поэтому вставлена более ранняя копия
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` не является цветом, например "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: не более {MAX_TABLE} цветов
 @msg	command `{0}` is not available right now: {1}	команда `{0}` сейчас недоступна: {1}

@@ -3954,6 +3954,9 @@ imageTrace	Outline	轮廓
 @msg	Convert to Shape: no rectangles or ellipses selected	转换为形状：未选择矩形或椭圆
 @msg	image would be too large; lower the resolution	图像将过大；请降低分辨率
 @msg	clipboard is empty	剪贴板为空
+@msg	the clipboard has nothing that can be pasted	剪贴板中没有可粘贴的内容
+@msg	the clipboard couldn't be read	无法读取剪贴板
+@msg	The clipboard couldn't be read, so an earlier copy was pasted	无法读取剪贴板，因此粘贴了之前复制的内容
 @msg	no anchor points selected	未选择锚点
 @msg	select at least two objects	请至少选择两个对象
 @msg	exit isolation mode first	请先退出隔离模式

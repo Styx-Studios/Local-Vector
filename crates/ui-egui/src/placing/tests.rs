@@ -133,33 +133,33 @@ impl crate::SystemClipboard for OtherApps {
     fn holds_ours(&mut self) -> bool {
         false
     }
-    fn read(&mut self, mimes: &[&'static str]) -> Option<Flavour> {
-        self.read_deferred(mimes)?.flavour()
+    fn read(&mut self, mimes: &[&'static str]) -> Result<Option<Flavour>, String> {
+        Ok(self.read_deferred(mimes)?.and_then(crate::ClipboardRead::flavour))
     }
     fn has(&mut self, mimes: &[&'static str]) -> bool {
         mimes.contains(&BITMAP) || (mimes.contains(&TEXT) && self.text.is_some())
     }
-    fn read_deferred(&mut self, mimes: &[&'static str]) -> Option<crate::ClipboardRead> {
+    fn read_deferred(&mut self, mimes: &[&'static str]) -> Result<Option<crate::ClipboardRead>, String> {
         if mimes.contains(&TEXT)
             && let Some(text) = &self.text
         {
-            return Some(crate::ClipboardRead::Now(text.clone()));
+            return Ok(Some(crate::ClipboardRead::Now(text.clone())));
         }
         if !mimes.contains(&BITMAP) {
-            return None;
+            return Ok(None);
         }
         let (bitmap, thread) = (self.bitmap.clone(), self.thread.clone());
         if !self.converts {
-            return bitmap.map(crate::ClipboardRead::Now);
+            return Ok(bitmap.map(crate::ClipboardRead::Now));
         }
         let hold = if self.holds.is_empty() { None } else { self.holds.remove(0) };
-        Some(crate::ClipboardRead::Later(Box::new(move || {
+        Ok(Some(crate::ClipboardRead::Later(Box::new(move || {
             if let Some(hold) = hold {
                 let _ = hold.recv_timeout(std::time::Duration::from_secs(10));
             }
             *thread.lock().unwrap() = std::thread::current().name().map(str::to_string);
             bitmap
-        })))
+        }))))
     }
 }
 
@@ -188,13 +188,13 @@ impl crate::SystemClipboard for TookOurs {
     fn holds_ours(&mut self) -> bool {
         false
     }
-    fn read(&mut self, mimes: &[&'static str]) -> Option<Flavour> {
+    fn read(&mut self, mimes: &[&'static str]) -> Result<Option<Flavour>, String> {
         self.others.read(mimes)
     }
     fn has(&mut self, mimes: &[&'static str]) -> bool {
         self.others.has(mimes)
     }
-    fn read_deferred(&mut self, mimes: &[&'static str]) -> Option<crate::ClipboardRead> {
+    fn read_deferred(&mut self, mimes: &[&'static str]) -> Result<Option<crate::ClipboardRead>, String> {
         self.others.read_deferred(mimes)
     }
 }
@@ -276,7 +276,8 @@ fn a_bitmap_that_cant_be_converted_does_not_bring_an_older_copy_back() {
         crate::menus::invoke(&mut app, "edit.paste", json!({}));
         assert_eq!(app.placing.pending.len(), usize::from(background));
         placed(&mut app);
-        assert_eq!(app.ui.status, "Couldn't paste from the clipboard: clipboard is empty", "background: {background}, {copies:?}");
+        let why = "Couldn't paste from the clipboard: the clipboard has nothing that can be pasted";
+        assert_eq!(app.ui.status, why, "background: {background}, {copies:?}");
         assert!(state(&app) == before && app.session.clipboard == copied, "background: {background}, {copies:?}: nothing changes");
     }
 }

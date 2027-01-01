@@ -4370,6 +4370,9 @@ theme	Appearance	Giao diện
 @msg	choose a location for the package	hãy chọn vị trí cho gói
 @msg	choose the font files to add	hãy chọn các tệp phông chữ để thêm
 @msg	clipboard is empty	khay nhớ tạm trống
+@msg	the clipboard has nothing that can be pasted	khay nhớ tạm không có gì có thể dán
+@msg	the clipboard couldn't be read	không thể đọc khay nhớ tạm
+@msg	The clipboard couldn't be read, so an earlier copy was pasted	Không thể đọc khay nhớ tạm nên đã dán một bản sao trước đó
 @msg	closing needs three anchors	đóng đường dẫn cần ba điểm neo
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` không phải là màu như "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: tối đa {MAX_TABLE} màu

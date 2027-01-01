@@ -1848,6 +1848,9 @@ file-filter	Templates	範本
 @msg	Convert to Shape: no rectangles or ellipses selected	轉換為形狀：未選取矩形或橢圓形
 @msg	image would be too large; lower the resolution	影像會過大；請降低解析度
 @msg	clipboard is empty	剪貼簿是空的
+@msg	the clipboard has nothing that can be pasted	剪貼簿中沒有可貼上的內容
+@msg	the clipboard couldn't be read	無法讀取剪貼簿
+@msg	The clipboard couldn't be read, so an earlier copy was pasted	無法讀取剪貼簿，因此貼上了先前複製的內容
 @msg	no anchor points selected	未選取錨點
 @msg	select at least two objects	請選取至少兩個物件
 @msg	exit isolation mode first	請先結束隔離模式

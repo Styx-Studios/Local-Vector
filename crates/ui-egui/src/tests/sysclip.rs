@@ -28,6 +28,8 @@ pub(super) struct Board {
     unnumbered: bool,
     /// Another app has it open: the app can't write it.
     refuses: bool,
+    /// Another app has it open: the app can't read it.
+    unreadable: bool,
 }
 
 impl Board {
@@ -61,8 +63,8 @@ impl SystemClipboard for Fake {
     fn holds_ours(&mut self) -> bool {
         self.0.borrow().ours
     }
-    fn read(&mut self, mimes: &[&'static str]) -> Option<Flavour> {
-        self.find(mimes)
+    fn read(&mut self, mimes: &[&'static str]) -> Result<Option<Flavour>, String> {
+        if self.0.borrow().unreadable { Err("another app has it open".into()) } else { Ok(self.find(mimes)) }
     }
     fn has(&mut self, mimes: &[&'static str]) -> bool {
         self.find(mimes).is_some()
@@ -637,7 +639,7 @@ fn hold(app: &mut LocalvectorApp, seen: &Seen) -> usize {
 
 /// Cmd+V on the canvas with the key held, by what the clipboard holds: another app's picture, an
 /// image file and the app's own copy without text are pasted once, and nothing at all is pasted from
-/// an empty clipboard, which is said.
+/// an empty clipboard, which the status bar says.
 #[test]
 fn a_held_paste_chord_pastes_once_what_is_not_text() {
     for (what, seen) in [("a picture", Seen::Picture), ("an image file", Seen::Nothing)] {
@@ -660,7 +662,7 @@ fn a_held_paste_chord_pastes_once_what_is_not_text() {
     let (mut app, _) = super::sysclip::app();
     frame(&mut app, vec![]);
     assert_eq!(hold(&mut app, &Seen::Nothing), 0);
-    assert!(app.ui.status.contains("clipboard is empty"), "{}", app.ui.status);
+    assert_eq!(app.ui.status, NOTHING_TO_PASTE);
 }
 
 /// One press of Cmd+V that comes as its key pastes once, in one undo step: from the keyboard and from
@@ -717,20 +719,26 @@ fn a_paste_event_pastes_once() {
     assert_eq!(hold(&mut app, &Seen::Text("words")), 4, "the press and its three repeats");
 }
 
-const NOTHING_TO_PASTE: &str = "Couldn't paste from the clipboard: clipboard is empty";
+const NOTHING_TO_PASTE: &str = "Couldn't paste from the clipboard: the clipboard has nothing that can be pasted";
+const NOT_READ: &str = "Couldn't paste from the clipboard: the clipboard couldn't be read";
+
+/// What the clipboard holds once it was emptied, or holds only what Paste can't take.
+fn nothing_to_take() -> [(&'static str, Vec<(&'static str, Vec<u8>)>); 4] {
+    [
+        ("emptied", vec![]),
+        ("cleared with an empty text", vec![(TEXT, vec![])]),
+        ("blank text", vec![(TEXT, b" \r\n".to_vec())]),
+        ("a file that is no art", vec![("text/uri-list", b"file:///notes.txt".to_vec())]),
+    ]
+}
 
 /// What was copied in the app, or pasted from another app, is not pasted again once the clipboard
 /// was emptied or holds only what Paste can't take: a password manager clears it with an empty
 /// text, a file that is no art was copied. The status bar says so, and a new copy pastes again.
 #[test]
 fn a_copy_older_than_what_the_clipboard_holds_is_not_pasted() {
-    let later = [
-        ("emptied", vec![]),
-        ("cleared with an empty text", vec![(TEXT, vec![])]),
-        ("a file that is no art", vec![("text/uri-list", b"file:///notes.txt".to_vec())]),
-    ];
     for unnumbered in [false, true] {
-        for (what, flavours) in &later {
+        for (what, flavours) in &nothing_to_take() {
             for from in ["the app", "another app"] {
                 let (mut app, board) = app();
                 board.borrow_mut().unnumbered = unnumbered;
@@ -798,6 +806,48 @@ fn a_copy_that_is_still_the_last_pastes_without_the_clipboard() {
     }
 }
 
+/// A clipboard that can't be read says nothing of what it holds: the app's copy is pasted, the last one
+/// it knows of, and the status bar says so when something else was copied since. With nothing copied,
+/// it says that the clipboard couldn't be read, not that it is empty.
+#[test]
+fn a_clipboard_that_cant_be_read_is_not_an_empty_one() {
+    const EARLIER_COPY: &str = "The clipboard couldn't be read, so an earlier copy was pasted";
+    for unnumbered in [false, true] {
+        let case = format!("unnumbered: {unnumbered}");
+        let (mut app, board) = app();
+        board.borrow_mut().unnumbered = unnumbered;
+        frame(&mut app, vec![]);
+        board.borrow_mut().unreadable = true;
+        assert_eq!(hold(&mut app, &Seen::Nothing), 0, "{case}");
+        assert_eq!(app.ui.status, NOT_READ, "{case}: nothing copied in the app");
+        copy_rect(&mut app);
+        copy_elsewhere(&board, vec![(TEXT, b"words".to_vec())]);
+        app.status("Ready");
+        assert_eq!(hold(&mut app, &Seen::Nothing), 1, "{case}");
+        assert!(matches!(pasted(&app)[0].kind, NodeKind::Path { .. }), "{case}");
+        assert_eq!(app.ui.status, EARLIER_COPY, "{case}");
+        // Read again, it is what is pasted.
+        board.borrow_mut().unreadable = false;
+        run(&mut app, "edit.paste", json!({}));
+        assert!(matches!(pasted(&app)[0].kind, NodeKind::Text(_)), "{case}");
+    }
+    // Nothing was copied since the app's last copy, or since the paste of another app's: no word of it.
+    for from in ["the app", "another app"] {
+        let (mut app, board) = app();
+        board.borrow_mut().refuses = from == "the app";
+        copy_rect(&mut app);
+        if from == "another app" {
+            copy_elsewhere(&board, vec![(PNG, blue_png())]);
+            run(&mut app, "edit.paste", json!({}));
+        }
+        let before = count(&app);
+        board.borrow_mut().unreadable = true;
+        app.status("Ready");
+        run(&mut app, "edit.paste", json!({}));
+        assert_eq!((count(&app), app.ui.status.as_str()), (before + 1, "Ready"), "copied in {from}");
+    }
+}
+
 /// Paste into type takes the text the clipboard holds now, from the menus as from the keys: the
 /// Type tool's own last copy only until that copy reaches the clipboard, and nothing once it was
 /// emptied.
@@ -826,6 +876,10 @@ fn a_paste_into_type_takes_what_the_clipboard_holds_now() {
         frame(&mut app, events);
     }
     assert_eq!(text(&app), "Old wordsOld", "the clipboard was emptied");
+    board.borrow_mut().unreadable = true;
+    menu(&mut app, "edit.paste");
+    assert_eq!((text(&app).as_str(), app.ui.status.as_str()), ("Old wordsOld", NOT_READ));
+    board.borrow_mut().unreadable = false;
     copy_elsewhere(&board, vec![(TEXT, b" and new".to_vec())]);
     menu(&mut app, "edit.paste");
     assert_eq!(text(&app), "Old wordsOld and new", "another app's text");

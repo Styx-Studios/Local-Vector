@@ -55,8 +55,8 @@ impl SystemClipboard for Slow {
     fn holds_ours(&mut self) -> bool {
         false
     }
-    fn read(&mut self, _mimes: &[&'static str]) -> Option<Flavour> {
-        None
+    fn read(&mut self, _mimes: &[&'static str]) -> Result<Option<Flavour>, String> {
+        Ok(None)
     }
     fn has(&mut self, _mimes: &[&'static str]) -> bool {
         self.rec.threads.lock().unwrap().push(std::thread::current().name().map(str::to_owned));

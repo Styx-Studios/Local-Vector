@@ -4718,6 +4718,9 @@ imageTrace	Outline	Körvonal
 @msg	choose a location for the package	válaszd ki a csomag helyét
 @msg	choose the font files to add	válaszd ki a hozzáadandó betűtípusfájlokat
 @msg	clipboard is empty	a vágólap üres
+@msg	the clipboard has nothing that can be pasted	a vágólapon nincs semmi, ami beilleszthető
+@msg	the clipboard couldn't be read	a vágólapot nem sikerült beolvasni
+@msg	The clipboard couldn't be read, so an earlier copy was pasted	A vágólapot nem sikerült beolvasni, ezért egy korábbi másolat lett beillesztve
 @msg	closing needs three anchors	a lezáráshoz három horgonypont kell
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` nem szín (például "#ff8800")
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: legfeljebb {MAX_TABLE} szín

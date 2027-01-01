@@ -37,6 +37,9 @@ struct Paste {
     /// than the internal one is known, or the paste waited behind another one without a bitmap of
     /// its own, and it takes the internal clipboard as it was when the paste started, as at once).
     pasted: Option<Pasted>,
+    /// What the status bar says once it has pasted the internal clipboard
+    /// ([`LocalvectorApp::without_the_clipboard`]).
+    note: Option<&'static str>,
     /// The system clipboard's number when it was read ([`crate::SystemClipboard::stamp`]).
     stamp: Option<u64>,
     /// The view's center when the paste started, which the pasted objects are centered on.
@@ -177,6 +180,8 @@ struct PendingSwatch {
     selection: Vec<localvector_doc::NodeId>,
     doc: u64,
     chain: u64,
+    /// [`Paste::note`].
+    note: Option<&'static str>,
 }
 
 /// Does `app` read a file the user places off the UI thread? Where documents open off it
@@ -243,15 +248,15 @@ pub fn adopt_for_paste(app: &mut LocalvectorApp, id: &str, p: &Value) -> Result<
     let center = app.view().map(|v| [v.center.x, v.center.y]);
     let stamp = app.clipboard_stamp();
     let make = app.adopt_system_clipboard_or_defer(true)?;
-    // Whether a bitmap that turns out to be unreadable is a later copy than the internal clipboard,
-    // which then is not pasted in its place.
-    let old = make.is_some() && app.internal_copy_is_old();
     // A paste that takes the internal clipboard as it is (what another app put there was loaded
     // at once, or nothing was) runs at once, unless a paste whose bitmap is read waits: then it
     // waits behind that one, with the internal clipboard as it is now.
     if make.is_none() && !app.placing.pending.iter().any(|p| p.paste) {
         return Ok(None);
     }
+    // What is pasted when there is no bitmap, or it turns out that it can't be made (it is then a later copy
+    // than the internal clipboard, unless the system clipboard never took that one).
+    let without = if make.is_some() { app.without_the_clipboard(false) } else { Ok(app.clipboard_publishing.note.take()) };
     let copied = app.clipboard_publishing.latest();
     let (doc, objects) = app.session.doc().map(|st| (st.uid, st.selection.objects.clone())).map_err(|e| e.to_string())?;
     let insertion = Insertion::of(app).ok_or("no document")?;
@@ -272,13 +277,15 @@ pub fn adopt_for_paste(app: &mut LocalvectorApp, id: &str, p: &Value) -> Result<
     let work = slot.clone();
     let started = spawn_labeled(app, "clipboard".into(), "Pasting".into(), false, Some(chain), move || {
         let make = work.lock().ok().and_then(|mut m| m.take());
-        let pasted = match make.and_then(|m| m()) {
-            Some(f) if crate::sysclip::imports_as_image(f.mime) => Some(Pasted::Image(f.mime, read_image(&f.data).map_err(|e| e.to_string()))),
-            Some(f) => Some(Pasted::Flavour(f)),
-            None if old => Some(Pasted::Image(BITMAP, Err(crate::sysclip::NOTHING.into()))),
-            None => None,
+        let (pasted, note) = match (make.and_then(|m| m()), without) {
+            (Some(f), _) if crate::sysclip::imports_as_image(f.mime) => {
+                (Some(Pasted::Image(f.mime, read_image(&f.data).map_err(|e| e.to_string()))), None)
+            }
+            (Some(f), _) => (Some(Pasted::Flavour(f)), None),
+            (None, Err(why)) => (Some(Pasted::Image(BITMAP, Err(why.into()))), None),
+            (None, Ok(note)) => (None, note),
         };
-        Ok(Read::Paste(Box::new(Paste { id, params, pasted, stamp, center, selection, chain, insertion, copied, clipboard })))
+        Ok(Read::Paste(Box::new(Paste { id, params, pasted, note, stamp, center, selection, chain, insertion, copied, clipboard })))
     })?;
     if started.is_some() {
         if joins.is_none() {
@@ -297,8 +304,10 @@ pub fn adopt_for_paste(app: &mut LocalvectorApp, id: &str, p: &Value) -> Result<
             app.share_clipboard(stamp, true);
             Ok(None)
         }
-        None if old => Err(format!("Couldn't paste from the clipboard: {}", crate::sysclip::NOTHING)),
-        None => Ok(None),
+        None => {
+            app.clipboard_publishing.note = without.map_err(crate::sysclip::not_pasted)?;
+            Ok(None)
+        }
     }
 }
 
@@ -437,7 +446,7 @@ fn finish(app: &mut LocalvectorApp, p: &Pending, r: Result<Read, String>) {
                 };
                 ch.left = Some(selection.unwrap_or_else(|| ch.context.0.clone()));
             }
-            app.status(format!("Couldn't paste from the clipboard: {e}"));
+            app.status(crate::sysclip::not_pasted(e));
             return;
         }
     }
@@ -503,6 +512,7 @@ fn finish_paste(app: &mut LocalvectorApp, paste: Paste) {
             paste.insertion.clone().set(app);
             let requested_selection = app.session.doc().map(|st| st.selection.objects.clone()).unwrap_or_default();
             app.placing.adopted = true;
+            app.clipboard_publishing.note = paste.note;
             // `run` shows an error in the status bar.
             let _ = app.run(&paste.id, paste.params);
             // Also when the paste did not reach the clipboard (the Type tool took it).
@@ -516,6 +526,7 @@ fn finish_paste(app: &mut LocalvectorApp, paste: Paste) {
                         selection: requested_selection,
                         doc: st.uid,
                         chain,
+                        note: app.clipboard_publishing.note.take(),
                     });
                     deferred = true;
                 }
@@ -599,6 +610,7 @@ pub(crate) fn confirm_swatch_paste(app: &mut LocalvectorApp, id: &str, params: V
     let insertion = waiting.insertion.clone();
     insertion.clone().set(app);
     app.placing.adopted = true;
+    app.clipboard_publishing.note = waiting.note;
     let result = app.run(id, params);
     app.placing.adopted = false;
     if let Some(changed) = changed {
