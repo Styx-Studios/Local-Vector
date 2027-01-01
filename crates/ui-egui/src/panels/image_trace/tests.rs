@@ -463,6 +463,17 @@ fn the_flat_logo_mode_takes_at_most_ten_colors() {
     assert_eq!((&params["mode"], &params["colors"]), (&json!("logo"), &json!(10)));
 }
 
+/// A count within the mode's range stays, also when it is stored with a fraction.
+#[test]
+fn the_flat_logo_mode_keeps_a_count_within_its_range() {
+    let counts = [(json!(6), 6), (json!(6.0), 6), (json!(6.5), 7), (json!(40), 10), (json!(40.0), 10), (json!(1), 2), (Value::Null, 10)];
+    for (stored, kept) in counts {
+        let mut params = json!({ "mode": "color", "colors": stored });
+        set_mode(&mut params, "logo");
+        assert_eq!(params["colors"], json!(kept), "{stored}");
+    }
+}
+
 /// Holding the eye button next to View down lists the selected Image Trace object for the
 /// canvas to draw with its source image; releasing it shows the object's View again. The
 /// document, its View and the undo history stay as they were. With a plain image selected the

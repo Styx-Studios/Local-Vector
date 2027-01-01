@@ -398,8 +398,9 @@ fn set_mode(params: &mut Value, mode: &str) {
         params["colorGroup"] = Value::Null;
     }
     if mode == "logo" {
-        let most = u64::from(LOGO_COLORS);
-        params["colors"] = json!(params["colors"].as_u64().unwrap_or(most).min(most));
+        // A count can be stored with a fraction (6.0, 6.5).
+        let most = f64::from(LOGO_COLORS);
+        params["colors"] = json!(params["colors"].as_f64().unwrap_or(most).round().clamp(2.0, most) as u64);
     }
     params["mode"] = json!(mode);
 }
