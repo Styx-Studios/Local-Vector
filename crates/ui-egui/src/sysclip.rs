@@ -11,7 +11,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::channel;
 
-use localvector_engine::cmd::clipboard::{AI, BITMAP, EMF, EPS, Flavour, ImageRead, PASTE_ORDER, PDF, SVG, TEXT, looks_like_svg, names_a_picture};
+use localvector_engine::cmd::clipboard::{
+    AI, BITMAP, Clipboard, EMF, EPS, Flavour, ImageRead, PASTE_ORDER, PDF, PNG, SVG, TEXT, looks_like_svg, names_a_picture,
+};
 use serde_json::{Value, json};
 
 use crate::LocalvectorApp;
@@ -33,6 +35,11 @@ pub trait SystemClipboard {
     /// flavour is read at once.
     fn read_deferred(&mut self, mimes: &[&'static str]) -> Option<ClipboardRead> {
         self.read(mimes).map(ClipboardRead::Now)
+    }
+    /// A number that is another one each time any app replaces or empties what the clipboard holds,
+    /// where the system keeps one. It needs no access to the clipboard, which another app may have open.
+    fn stamp(&mut self) -> Option<u64> {
+        None
     }
 }
 
@@ -71,7 +78,26 @@ pub(crate) struct Publishing {
     latest: Arc<AtomicU64>,
     /// The latest one's formats wait to be written.
     pending: bool,
+    /// The last copy that the system clipboard and the internal one shared.
+    shared: Option<Shared>,
+    /// The system clipboard's number when the Type tool last copied, before that copy reached it.
+    type_copied_at: Option<u64>,
 }
+
+/// A copy of the app's, or of another app's that a paste loaded, as it came to the internal clipboard.
+struct Shared {
+    /// The internal clipboard then. What replaces it without a word to the system clipboard (an
+    /// artboard's Copy, `clipboard.import*`) is another copy, which this says nothing about.
+    clipboard: Clipboard,
+    /// The system clipboard's number then ([`SystemClipboard::stamp`]).
+    stamp: Option<u64>,
+    /// The system clipboard held it, in a format that Paste reads back everywhere.
+    held: bool,
+}
+
+/// Why nothing is pasted when the system clipboard holds nothing Paste can take and the internal one
+/// is older than that: the engine's words for a Paste with nothing copied.
+pub(crate) const NOTHING: &str = "clipboard is empty";
 
 impl Publishing {
     /// Whether the latest Copy or Cut still has formats waiting to be written to the system clipboard.
@@ -131,6 +157,9 @@ impl LocalvectorApp {
             }
             return;
         }
+        // Until its formats are written, the system clipboard has not seen this copy.
+        let stamp = self.clipboard_stamp();
+        self.share_clipboard(stamp, false);
         let (clip, svg, pdf) = (self.session.clipboard.clone(), self.session.prefs.copy_as_svg, self.session.prefs.copy_as_pdf);
         let latest = self.clipboard_publishing.latest.clone();
         let n = latest.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
@@ -151,10 +180,17 @@ impl LocalvectorApp {
             }
             publishing.pending = false;
             let formats = r.and_then(|_| made.try_recv().map_err(|e| e.to_string()));
+            let mut held = false;
             let written = formats.and_then(|(f, warnings)| {
                 app.services.system_clipboard.as_mut().map_or(Ok(()), |cb| cb.write(&f))?;
+                held = f.iter().any(|f| [TEXT, PNG].contains(&f.mime));
                 Ok(warnings)
             });
+            // Also when the write failed, which can leave the clipboard empty: no later copy did it.
+            let stamp = app.clipboard_stamp();
+            if let Some(shared) = app.clipboard_publishing.shared.as_mut() {
+                (shared.stamp, shared.held) = (stamp, held);
+            }
             match written {
                 Err(e) => app.ui.status = format!("Couldn't copy to the system clipboard: {e}"),
                 // Show the first of the PNG's and PDF's warnings (an image that couldn't be decoded,
@@ -245,7 +281,8 @@ impl LocalvectorApp {
     /// Before a paste: what another app put on the system clipboard replaces the internal
     /// clipboard (centred in the view). What we published ourselves keeps the lossless internal
     /// copy, and so does what we are still making the formats of. An error means nothing should be
-    /// pasted.
+    /// pasted: also when the system clipboard holds nothing Paste can take and the internal copy is
+    /// older than that ([`Self::internal_copy_is_old`]).
     pub(crate) fn adopt_system_clipboard(&mut self) -> Result<(), String> {
         self.adopt_system_clipboard_or_defer(false).map(drop)
     }
@@ -260,6 +297,9 @@ impl LocalvectorApp {
         self.clipboard_image_request = None;
         let pasted = self.clipboard_in.take();
         let center = self.view().map(|v| [v.center.x, v.center.y]);
+        // Before the read: a copy made during it is a later one.
+        let stamp = self.clipboard_stamp();
+        let mut read_here = false;
         let (cmd, params) = match (pasted, self.services.system_clipboard.as_mut()) {
             (Some(f), _) if defer && imports_as_image(f.mime) => return Ok(Some(Box::new(move || Some(f)))),
             // A picture or file the host read from the paste.
@@ -272,6 +312,7 @@ impl LocalvectorApp {
                 let f = match read(&PASTE_ORDER) {
                     Some(ClipboardRead::Now(f)) => f,
                     Some(ClipboardRead::Later(make)) => return Ok(Some(make)),
+                    None if self.internal_copy_is_old() => return Err(format!("Couldn't paste from the clipboard: {NOTHING}")),
                     None => return Ok(None),
                 };
                 // Text that only names a picture (its address, or its image markup) goes with a
@@ -291,6 +332,7 @@ impl LocalvectorApp {
                 if defer && imports_as_image(f.mime) {
                     return Ok(Some(Box::new(move || Some(f))));
                 }
+                read_here = true;
                 import_command(&f, center)
             }
             // Text only: SVG markup is art, other text is left alone.
@@ -305,10 +347,63 @@ impl LocalvectorApp {
                 ("clipboard.importSvg", json!({ "svg": text, "center": center }))
             }
         };
-        self.session.execute(cmd, &params).map(|_| None).map_err(|e| {
+        if let Err(e) = self.session.execute(cmd, &params) {
             self.clipboard_published = None;
-            format!("Couldn't paste from the clipboard: {e}")
-        })
+            return Err(format!("Couldn't paste from the clipboard: {e}"));
+        }
+        if read_here {
+            self.share_clipboard(stamp, true);
+        }
+        Ok(None)
+    }
+
+    /// The system clipboard's number now ([`SystemClipboard::stamp`]).
+    pub(crate) fn clipboard_stamp(&mut self) -> Option<u64> {
+        self.services.system_clipboard.as_mut().and_then(|cb| cb.stamp())
+    }
+
+    /// The internal clipboard is the copy of when the system clipboard had the number `stamp`;
+    /// `held`: the system clipboard held it then.
+    pub(crate) fn share_clipboard(&mut self, stamp: Option<u64>, held: bool) {
+        self.clipboard_publishing.shared = Some(Shared { clipboard: self.session.clipboard.clone(), stamp, held });
+    }
+
+    /// Whether the system clipboard was replaced or emptied after the copy on the internal one, so
+    /// that pasting it would bring back what the user no longer has copied: a password manager
+    /// clears the clipboard, files that are not art were copied. To be asked only when the system
+    /// clipboard holds nothing Paste can take, which alone doesn't tell: the clipboard may not take
+    /// the app's copies at all, and then the internal one is the last. Where the system keeps no
+    /// number, a copy it is known to have held and holds no more is old.
+    pub(crate) fn internal_copy_is_old(&mut self) -> bool {
+        let now = self.clipboard_stamp();
+        let Some(shared) = &self.clipboard_publishing.shared else { return false };
+        let replaced = match (shared.stamp, now) {
+            (Some(then), Some(now)) => then != now,
+            _ => shared.held,
+        };
+        replaced && shared.clipboard == self.session.clipboard
+    }
+
+    /// The Type tool copied text, which egui puts on the system clipboard at the end of the frame;
+    /// `stamp`: the clipboard's number before that.
+    pub(crate) fn type_copied(&mut self, stamp: Option<u64>) {
+        self.share_clipboard(stamp, false);
+        self.clipboard_publishing.type_copied_at = stamp;
+    }
+
+    /// The text a Paste into type takes when no Paste event brought it: the system clipboard's, or
+    /// `own` (the Type tool's last copy) where the app can't read it, and while that copy has not
+    /// reached it.
+    pub(crate) fn text_for_type(&mut self, own: String) -> Option<String> {
+        if self.services.system_clipboard.is_none() && self.services.clipboard_read.is_none() {
+            return Some(own);
+        }
+        let text = self.written_clipboard_text();
+        let copied_at = self.clipboard_publishing.type_copied_at;
+        if copied_at.is_some() && copied_at == self.clipboard_stamp() {
+            return Some(own);
+        }
+        text.map(|t| t.replace("\r\n", "\n"))
     }
 
     /// Before a paste whose flavour was made off the UI thread ([`crate::placing::adopt_for_paste`]):

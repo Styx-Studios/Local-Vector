@@ -281,6 +281,10 @@ mod win {
                     m => formats_of(m).any(raw::is_format_avail),
                 })
         }
+
+        fn stamp(&mut self) -> Option<u64> {
+            raw::seq_num().map(|n| u64::from(n.get()))
+        }
     }
 
     /// Read the first registered format of `mime` the clipboard holds into `data`.

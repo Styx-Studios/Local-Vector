@@ -177,7 +177,8 @@ fn the_layers_panel_menu_toggles_paste_remembers_layers() {
     assert!(item(&frame(&mut app, vec![])).0.starts_with('✓'), "checked");
 }
 
-static TEST_CLIP_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// Held by the tests that copy with the Type tool, whose last copy is the process's.
+pub(super) static TEST_CLIP_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[test]
 fn copying_text_carries_formatting_across_documents() {

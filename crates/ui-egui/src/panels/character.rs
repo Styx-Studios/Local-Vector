@@ -485,8 +485,8 @@ pub(crate) fn end_typing(app: &mut LocalvectorApp) {
 }
 
 static CTX: OnceLock<egui::Context> = OnceLock::new();
-/// Plain text of the last text copied inside the Type tool (paste from the native menu, which
-/// can't read the system clipboard).
+/// Plain text of the last text copied inside the Type tool (for a Paste from the menus where the app
+/// can't read the system clipboard, [`LocalvectorApp::text_for_type`]).
 static CLIP: Mutex<String> = Mutex::new(String::new());
 static CLIP_RUNS: Mutex<Option<Value>> = Mutex::new(None);
 
@@ -500,6 +500,7 @@ fn text_copy(app: &mut LocalvectorApp) -> bool {
     app.session.set_tool_option("copy", &runs);
     *CLIP_RUNS.lock().unwrap_or_else(|e| e.into_inner()) = Some(runs.clone());
     let text = r["text"].as_str().unwrap_or("").to_string();
+    let stamp = app.clipboard_stamp();
     if let Some(ctx) = CTX.get() {
         ctx.copy_text(text.clone());
     }
@@ -512,6 +513,7 @@ fn text_copy(app: &mut LocalvectorApp) -> bool {
         let node = localvector_doc::Node::new(localvector_doc::NodeId(1), localvector_doc::NodeKind::Text(Box::new(t)));
         app.session.clipboard.nodes = vec![node];
     }
+    app.type_copied(stamp);
     true
 }
 
@@ -531,9 +533,11 @@ fn text_key(app: &mut LocalvectorApp, k: ToolKey, m: Mods) {
 }
 
 fn text_paste(app: &mut LocalvectorApp, s: Option<String>, plain: bool) {
-    let text_from_clip = CLIP.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let s = s.unwrap_or(text_from_clip);
-    if !s.is_empty() {
+    let s = s.or_else(|| {
+        let own = CLIP.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        app.text_for_type(own)
+    });
+    if let Some(s) = s.filter(|s| !s.is_empty()) {
         if plain {
             app.session.set_tool_option("copy", &json!([]));
         } else if let Some(runs) = CLIP_RUNS.lock().unwrap_or_else(|e| e.into_inner()).clone() {

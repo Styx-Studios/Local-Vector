@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 
-use localvector_engine::cmd::clipboard::{Clipboard, Flavour, ImageRead, read_image};
+use localvector_engine::cmd::clipboard::{BITMAP, Clipboard, Flavour, ImageRead, read_image};
 use localvector_engine::cmd::place::{PlaceRead, QueueRead};
 use localvector_engine::file_access::ScopeHandle;
 use serde_json::{Value, json};
@@ -33,10 +33,12 @@ struct Paste {
     /// The paste command and its params.
     id: String,
     params: Value,
-    /// What it pastes (`None`: a bitmap the host converts couldn't be converted, or the paste
-    /// waited behind another one without a bitmap of its own, and it takes the internal clipboard
-    /// as it was when the paste started, as at once).
+    /// What it pastes (`None`: a bitmap the host converts couldn't be converted and no later copy
+    /// than the internal one is known, or the paste waited behind another one without a bitmap of
+    /// its own, and it takes the internal clipboard as it was when the paste started, as at once).
     pasted: Option<Pasted>,
+    /// The system clipboard's number when it was read ([`crate::SystemClipboard::stamp`]).
+    stamp: Option<u64>,
     /// The view's center when the paste started, which the pasted objects are centered on.
     center: Option<[f64; 2]>,
     /// The objects selected when the paste started, which Paste in Front and Paste in Back paste
@@ -239,7 +241,11 @@ pub fn adopt_for_paste(app: &mut LocalvectorApp, id: &str, p: &Value) -> Result<
         return app.adopt_system_clipboard().map(|()| None);
     }
     let center = app.view().map(|v| [v.center.x, v.center.y]);
+    let stamp = app.clipboard_stamp();
     let make = app.adopt_system_clipboard_or_defer(true)?;
+    // Whether a bitmap that turns out to be unreadable is a later copy than the internal clipboard,
+    // which then is not pasted in its place.
+    let old = make.is_some() && app.internal_copy_is_old();
     // A paste that takes the internal clipboard as it is (what another app put there was loaded
     // at once, or nothing was) runs at once, unless a paste whose bitmap is read waits: then it
     // waits behind that one, with the internal clipboard as it is now.
@@ -266,14 +272,13 @@ pub fn adopt_for_paste(app: &mut LocalvectorApp, id: &str, p: &Value) -> Result<
     let work = slot.clone();
     let started = spawn_labeled(app, "clipboard".into(), "Pasting".into(), false, Some(chain), move || {
         let make = work.lock().ok().and_then(|mut m| m.take());
-        let pasted = make.and_then(|m| m()).map(|f| {
-            if crate::sysclip::imports_as_image(f.mime) {
-                Pasted::Image(f.mime, read_image(&f.data).map_err(|e| e.to_string()))
-            } else {
-                Pasted::Flavour(f)
-            }
-        });
-        Ok(Read::Paste(Box::new(Paste { id, params, pasted, center, selection, chain, insertion, copied, clipboard })))
+        let pasted = match make.and_then(|m| m()) {
+            Some(f) if crate::sysclip::imports_as_image(f.mime) => Some(Pasted::Image(f.mime, read_image(&f.data).map_err(|e| e.to_string()))),
+            Some(f) => Some(Pasted::Flavour(f)),
+            None if old => Some(Pasted::Image(BITMAP, Err(crate::sysclip::NOTHING.into()))),
+            None => None,
+        };
+        Ok(Read::Paste(Box::new(Paste { id, params, pasted, stamp, center, selection, chain, insertion, copied, clipboard })))
     })?;
     if started.is_some() {
         if joins.is_none() {
@@ -287,7 +292,12 @@ pub fn adopt_for_paste(app: &mut LocalvectorApp, id: &str, p: &Value) -> Result<
         return Ok(started);
     }
     match slot.lock().ok().and_then(|mut m| m.take()).and_then(|m| m()) {
-        Some(f) => app.adopt_flavour(&f, center).map(|()| None),
+        Some(f) => {
+            app.adopt_flavour(&f, center)?;
+            app.share_clipboard(stamp, true);
+            Ok(None)
+        }
+        None if old => Err(format!("Couldn't paste from the clipboard: {}", crate::sysclip::NOTHING)),
         None => Ok(None),
     }
 }
@@ -454,6 +464,7 @@ fn finish(app: &mut LocalvectorApp, p: &Pending, r: Result<Read, String>) {
 /// made since the paste started keeps the internal clipboard it made.
 fn finish_paste(app: &mut LocalvectorApp, paste: Paste) {
     let kept = (app.clipboard_publishing.latest() != paste.copied).then(|| app.session.clipboard.clone());
+    let brought = paste.pasted.is_some();
     let adopted = match paste.pasted {
         Some(Pasted::Image(mime, read)) => app.adopt_image_read(mime, paste.center, read),
         Some(Pasted::Flavour(f)) => app.adopt_flavour(&f, paste.center),
@@ -462,6 +473,10 @@ fn finish_paste(app: &mut LocalvectorApp, paste: Paste) {
             Ok(())
         }
     };
+    // A later copy is what the two clipboards share, and it is put back below.
+    if brought && kept.is_none() && adopted.is_ok() {
+        app.share_clipboard(paste.stamp, true);
+    }
     let chain = paste.chain;
     let selection = paste.selection.or_else(|| app.placing.chains.get_mut(&chain).and_then(|ch| ch.left.take()));
     let mut deferred = false;

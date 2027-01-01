@@ -116,7 +116,8 @@ fn a_file_read_off_the_ui_thread_places_as_one_read_at_once() {
 /// hosts read them: with `converts`, the bitmap as the work that makes its flavour
 /// ([`crate::ClipboardRead::Later`], `None`: it can't be made), which notes the thread it runs
 /// on in `thread`. The work of each read waits for its entry of `holds` to send, when it has
-/// one.
+/// one. It doesn't take what the app copies, so the internal clipboard is always the app's last copy
+/// ([`TookOurs`] takes it).
 struct OtherApps {
     bitmap: Option<Flavour>,
     text: Option<Flavour>,
@@ -127,7 +128,7 @@ struct OtherApps {
 
 impl crate::SystemClipboard for OtherApps {
     fn write(&mut self, _: &[Flavour]) -> Result<(), String> {
-        Ok(())
+        Err("another app has it open".into())
     }
     fn holds_ours(&mut self) -> bool {
         false
@@ -159,6 +160,27 @@ impl crate::SystemClipboard for OtherApps {
             *thread.lock().unwrap() = std::thread::current().name().map(str::to_string);
             bitmap
         })))
+    }
+}
+
+/// [`OtherApps`] that copied after the app did: the clipboard held the app's copy before theirs.
+struct TookOurs(OtherApps);
+
+impl crate::SystemClipboard for TookOurs {
+    fn write(&mut self, _: &[Flavour]) -> Result<(), String> {
+        Ok(())
+    }
+    fn holds_ours(&mut self) -> bool {
+        false
+    }
+    fn read(&mut self, mimes: &[&'static str]) -> Option<Flavour> {
+        self.0.read(mimes)
+    }
+    fn has(&mut self, mimes: &[&'static str]) -> bool {
+        self.0.has(mimes)
+    }
+    fn read_deferred(&mut self, mimes: &[&'static str]) -> Option<crate::ClipboardRead> {
+        self.0.read_deferred(mimes)
     }
 }
 
@@ -224,9 +246,28 @@ fn a_bitmap_the_user_pastes_is_read_off_the_ui_thread() {
     }
 }
 
+/// A bitmap the host can't convert, copied in another app after the app's own copy: that older copy
+/// is not pasted in its place, and the status bar says that nothing was, as at once.
+#[test]
+fn a_bitmap_that_cant_be_converted_does_not_bring_an_older_copy_back() {
+    for background in [false, true] {
+        let mut app = app(background);
+        let others = OtherApps { bitmap: None, text: None, converts: true, thread: Arc::new(Mutex::new(None)), holds: vec![] };
+        app.services.system_clipboard = Some(Box::new(TookOurs(others)));
+        app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 20, "height": 20})).unwrap();
+        app.run("edit.copy", json!({})).unwrap();
+        let (before, copied) = (state(&app), app.session.clipboard.clone());
+        crate::menus::invoke(&mut app, "edit.paste", json!({}));
+        assert_eq!(app.placing.pending.len(), usize::from(background));
+        placed(&mut app);
+        assert_eq!(app.ui.status, "Couldn't paste from the clipboard: clipboard is empty", "background: {background}");
+        assert!(state(&app) == before && app.session.clipboard == copied, "background: {background}: nothing changes");
+    }
+}
+
 /// A bitmap that can't be read reports as at once and pastes nothing; one the host can't
-/// convert pastes the internal clipboard as it is, or the address beside it as text, as at
-/// once.
+/// convert pastes the internal clipboard as it is when the app's copy is the last one known, or the
+/// address beside it as text, as at once.
 #[test]
 fn a_pasted_bitmap_that_cant_be_read_off_the_ui_thread_reports_as_at_once() {
     let url = "https://example.com/images/cat.png";
