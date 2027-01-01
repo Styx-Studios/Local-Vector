@@ -16,8 +16,8 @@ mod paste;
 mod presentation;
 mod typing;
 
-use paste::{take_presses, unclip_chords};
 pub(crate) use paste::{give_text, paste_command, textless_paste};
+use paste::{take_presses, unclip_chords};
 pub(crate) use presentation::presentation_step;
 use presentation::{escape_pair_id, escape_press, escape_resets_rotation, presentation_keys};
 #[cfg(test)]
