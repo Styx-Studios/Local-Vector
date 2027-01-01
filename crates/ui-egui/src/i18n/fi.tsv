@@ -4369,6 +4369,7 @@ imageTrace	Outline	Ääriviiva
 @msg	the clipboard has nothing that can be pasted	leikepöydällä ei ole mitään liitettävää
 @msg	the clipboard couldn't be read	leikepöytää ei voitu lukea
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	Leikepöytää ei voitu lukea, joten liitettiin aiempi kopio
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	Leikepöydällä ei ole mitään liitettävää, joten liitettiin aiemmin leikattu kuvitus
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` ei ole väri, kuten "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: enintään {MAX_TABLE} väriä
 @msg	command `{0}` is not available right now: {1}	komento `{0}` ei ole nyt käytettävissä: {1}

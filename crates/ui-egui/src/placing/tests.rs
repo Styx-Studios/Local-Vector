@@ -282,6 +282,34 @@ fn a_bitmap_that_cant_be_converted_does_not_bring_an_older_copy_back() {
     }
 }
 
+/// The same bitmap after a Cut: the art that was cut is pasted, as nothing else keeps it, and the status
+/// bar says so, as at once.
+#[test]
+fn a_bitmap_that_cant_be_converted_pastes_the_art_cut_before_it() {
+    for (background, copies) in [(false, None), (false, Some(0)), (true, None), (true, Some(0))] {
+        let case = format!("background: {background}, {copies:?}");
+        let mut app = app(background);
+        let others = OtherApps { bitmap: None, text: None, converts: true, thread: Arc::new(Mutex::new(None)), holds: vec![] };
+        app.services.system_clipboard = Some(Box::new(TookOurs { others, copies, wrote: false }));
+        let id = app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 20, "height": 20})).unwrap()["id"].clone();
+        app.run("select.set", json!({ "ids": [id] })).unwrap();
+        app.run("edit.cut", json!({})).unwrap();
+        let art = |app: &LocalvectorApp| app.session.active().unwrap().doc.selectable_art().len();
+        let before = art(&app);
+        for (added, says) in [
+            (1, "Nothing on the clipboard can be pasted, so the art cut earlier was pasted"),
+            (0, "Couldn't paste from the clipboard: the clipboard has nothing that can be pasted"),
+        ] {
+            let had = art(&app);
+            crate::menus::invoke(&mut app, "edit.paste", json!({}));
+            assert_eq!(app.placing.pending.len(), usize::from(background), "{case}");
+            placed(&mut app);
+            assert_eq!((art(&app) - had, app.ui.status.as_str()), (added, says), "{case}");
+        }
+        assert_eq!(art(&app), before + 1, "{case}");
+    }
+}
+
 /// A bitmap that can't be read reports as at once and pastes nothing; one the host can't
 /// convert pastes the internal clipboard as it is when the app's copy is the last one known, or the
 /// address beside it as text, as at once.

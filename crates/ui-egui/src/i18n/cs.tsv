@@ -4461,6 +4461,7 @@ imageTrace	Outline	Obrys
 @msg	the clipboard has nothing that can be pasted	ve schránce není nic, co by šlo vložit
 @msg	the clipboard couldn't be read	schránku se nepodařilo přečíst
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	Schránku se nepodařilo přečíst, proto byla vložena dřívější kopie
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	Ve schránce není nic, co by šlo vložit, proto byla vložena dříve vyjmutá kresba
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` není barva jako "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: nejvýše {MAX_TABLE} barev
 @msg	command `{0}` is not available right now: {1}	příkaz `{0}` nyní není k dispozici: {1}

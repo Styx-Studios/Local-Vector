@@ -4196,6 +4196,7 @@ axis	Both	Entrambi
 @msg	the clipboard has nothing that can be pasted	gli appunti non contengono nulla che si possa incollare
 @msg	the clipboard couldn't be read	non è stato possibile leggere gli appunti
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	Non è stato possibile leggere gli appunti, quindi è stata incollata una copia precedente
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	Gli appunti non contengono nulla che si possa incollare, quindi è stata incollata la grafica tagliata prima
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` non è un colore come "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: al massimo {MAX_TABLE} colori
 @msg	command `{0}` is not available right now: {1}	il comando `{0}` non è disponibile in questo momento: {1}

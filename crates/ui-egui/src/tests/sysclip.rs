@@ -766,6 +766,41 @@ fn a_copy_older_than_what_the_clipboard_holds_is_not_pasted() {
     }
 }
 
+/// Art that was cut is nowhere but on the app's own clipboard: it is still pasted once the system's was
+/// emptied or holds only what Paste can't take, and the status bar says that it is the art cut earlier.
+/// Pasted once, it is a copy like another.
+#[test]
+fn art_cut_and_not_pasted_yet_is_pasted_when_the_clipboard_has_nothing() {
+    const EARLIER_CUT: &str = "Nothing on the clipboard can be pasted, so the art cut earlier was pasted";
+    for unnumbered in [false, true] {
+        for (what, flavours) in &nothing_to_take() {
+            for pasted_before in [false, true] {
+                let case = format!("{what}, unnumbered: {unnumbered}, pasted before: {pasted_before}");
+                let (mut app, board) = app();
+                board.borrow_mut().unnumbered = unnumbered;
+                frame(&mut app, vec![]);
+                copy_rect(&mut app);
+                run(&mut app, "edit.cut", json!({}));
+                assert_eq!(count(&app), 0, "{case}");
+                if pasted_before {
+                    run(&mut app, "edit.paste", json!({}));
+                }
+                let before = count(&app);
+                copy_elsewhere(&board, flavours.clone());
+                app.status("Ready");
+                let (added, says) = if pasted_before { (0, NOTHING_TO_PASTE) } else { (1, EARLIER_CUT) };
+                assert_eq!(hold(&mut app, &Seen::Nothing), added, "{case}");
+                assert_eq!(app.ui.status, says, "{case}");
+                assert!(matches!(pasted(&app)[0].kind, NodeKind::Path { .. }), "{case}");
+                // Once back in the document, it is not pasted again.
+                app.status("Ready");
+                menus::invoke(&mut app, "edit.paste", json!({}));
+                assert_eq!((count(&app), app.ui.status.as_str()), (before + added, NOTHING_TO_PASTE), "{case}");
+            }
+        }
+    }
+}
+
 /// Text copied in a field drops the formats of the app's copy, which the clipboard never held: that
 /// copy is older than the text, also once the text is cleared.
 #[test]

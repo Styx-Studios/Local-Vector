@@ -685,12 +685,14 @@ lists to the system clipboard (once they are written, the status bar shows the f
 `importPdf`, `importEps`, `importText` or `importImage`, centred in the view; the desktop app reads PDF and EPS from
 the Windows clipboard and, with SVG, from the macOS pasteboard, and an `.eps` file, or a `.ai` or `.ait` file that holds a PDF or PostScript, copied in a file manager anywhere; a copied `.ai` or `.ait` file that holds a PDF loads with `importPdf {editingData: true}`, which reads its editing data); an import error answers the Paste with that error
 and pastes nothing. When the clipboard was emptied, or holds only what Paste can't take, after the app's last copy (or the
-last one it pasted from another app), a Paste answers `Couldn't paste from the clipboard: the clipboard has nothing that can be pasted`
-instead of pasting that older copy. A clipboard that couldn't be read (another app has it open) is not taken for an
-empty one: the app's copy is pasted, and the status bar says `The clipboard couldn't be read, so an earlier copy was
-pasted` when something else was copied since; with nothing copied in the app the answer is `Couldn't paste from the
-clipboard: the clipboard couldn't be read`. Cmd+V also pastes a bitmap, a PDF or a copied file with no text beside it, as the key goes down
-(`ui.key` too), and once however long it is held. Screenshots paste on every platform: Windows reads `PNG`, else `CF_DIBV5`/`CF_DIB`, macOS the
+last one it pasted from another app), a Paste answers
+`Couldn't paste from the clipboard: the clipboard has nothing that can be pasted` instead of pasting that older copy;
+art that was cut and not pasted yet is pasted all the same, and the status bar says
+`Nothing on the clipboard can be pasted, so the art cut earlier was pasted`. A clipboard that couldn't be read (another
+app has it open) is not taken for an empty one: the app's copy is pasted, and the status bar says
+`The clipboard couldn't be read, so an earlier copy was pasted` when something else was copied since; with nothing copied
+in the app the answer is `Couldn't paste from the clipboard: the clipboard couldn't be read`. Cmd+V also pastes a bitmap,
+a PDF or a copied file with no text beside it, as the key goes down (`ui.key` too), and once however long it is held. Screenshots paste on every platform: Windows reads `PNG`, else `CF_DIBV5`/`CF_DIB`, macOS the
 pasteboard's PNG or TIFF, and Linux `image/png` (#457).
 In the desktop app a Paste from the menus or the keys (`ui.key`) decodes a bitmap off the UI thread: `ui.inspect` lists
 `clipboard` in `placing` until it is pasted, and an import error then shows in the status bar. `engine.execute`

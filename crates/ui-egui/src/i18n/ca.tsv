@@ -4986,6 +4986,7 @@ digits	Malayalam	Malaiàlam
 @msg	the clipboard has nothing that can be pasted	el porta-retalls no té res que es pugui enganxar
 @msg	the clipboard couldn't be read	no s’ha pogut llegir el porta-retalls
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	No s’ha pogut llegir el porta-retalls i s’ha enganxat una còpia anterior
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	El porta-retalls no té res que es pugui enganxar i s’ha enganxat l’art retallat abans
 @msg	closing needs three anchors	el tancament necessita tres punts d’ancoratge
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` no és un color com "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: com a màxim {MAX_TABLE} colors

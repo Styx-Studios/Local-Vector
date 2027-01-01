@@ -4414,6 +4414,7 @@ imageTrace	Outline	Obris
 @msg	the clipboard has nothing that can be pasted	u međuspremniku nema ničega što se može zalijepiti
 @msg	the clipboard couldn't be read	međuspremnik se nije mogao pročitati
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	Međuspremnik se nije mogao pročitati, pa je zalijepljena ranija kopija
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	U međuspremniku nema ničega što se može zalijepiti, pa je zalijepljen ranije izrezani crtež
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` nije boja poput "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: najviše {MAX_TABLE} boja
 @msg	command `{0}` is not available right now: {1}	naredba `{0}` trenutno nije dostupna: {1}

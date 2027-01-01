@@ -4144,6 +4144,7 @@ axis	Both	Les deux
 @msg	the clipboard has nothing that can be pasted	le presse-papiers ne contient rien qui puisse être collé
 @msg	the clipboard couldn't be read	le presse-papiers n'a pas pu être lu
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	Le presse-papiers n'a pas pu être lu, une copie antérieure a donc été collée
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	Le presse-papiers ne contient rien qui puisse être collé, l'illustration coupée auparavant a donc été collée
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what} : `{h}` n’est pas une couleur comme "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what} : {MAX_TABLE} couleurs au maximum
 @msg	command `{0}` is not available right now: {1}	la commande `{0}` n’est pas disponible pour le moment : {1}

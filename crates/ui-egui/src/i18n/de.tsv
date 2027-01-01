@@ -4069,6 +4069,7 @@ theme	Appearance	Erscheinungsbild
 @msg	the clipboard has nothing that can be pasted	die Zwischenablage enthält nichts, was eingefügt werden kann
 @msg	the clipboard couldn't be read	die Zwischenablage konnte nicht gelesen werden
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	Die Zwischenablage konnte nicht gelesen werden, daher wurde eine frühere Kopie eingefügt
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	Die Zwischenablage enthält nichts, was eingefügt werden kann, daher wurde das zuvor ausgeschnittene Bildmaterial eingefügt
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` ist keine Farbe wie "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: höchstens {MAX_TABLE} Farben
 @msg	command `{0}` is not available right now: {1}	der Befehl `{0}` ist derzeit nicht verfügbar: {1}

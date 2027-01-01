@@ -4147,6 +4147,7 @@ imageTrace	Outline	Contour
 @msg	the clipboard has nothing that can be pasted	het klembord bevat niets dat kan worden geplakt
 @msg	the clipboard couldn't be read	het klembord kon niet worden gelezen
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	Het klembord kon niet worden gelezen, daarom is een eerdere kopie geplakt
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	Het klembord bevat niets dat kan worden geplakt, daarom is het eerder geknipte artwork geplakt
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` is geen kleur zoals "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: maximaal {MAX_TABLE} kleuren
 @msg	command `{0}` is not available right now: {1}	opdracht `{0}` is nu niet beschikbaar: {1}

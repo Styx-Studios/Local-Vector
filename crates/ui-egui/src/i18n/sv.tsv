@@ -4058,6 +4058,7 @@ axis	Both	Båda
 @msg	the clipboard has nothing that can be pasted	urklippet har inget som kan klistras in
 @msg	the clipboard couldn't be read	urklippet kunde inte läsas
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	Urklippet kunde inte läsas, så en tidigare kopia klistrades in
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	Urklippet har inget som kan klistras in, så bildmaterialet som klipptes ut tidigare klistrades in
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` är inte en färg som "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: högst {MAX_TABLE} färger
 @msg	command `{0}` is not available right now: {1}	kommandot `{0}` är inte tillgängligt just nu: {1}

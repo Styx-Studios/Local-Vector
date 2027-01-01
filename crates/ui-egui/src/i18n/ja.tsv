@@ -4229,6 +4229,7 @@ swatch	Bright Violet	ビビッドバイオレット
 @msg	the clipboard has nothing that can be pasted	クリップボードに貼り付けられるものがありません
 @msg	the clipboard couldn't be read	クリップボードを読み取れませんでした
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	クリップボードを読み取れなかったため、以前のコピーを貼り付けました
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	クリップボードに貼り付けられるものがないため、前に切り取ったアートワークを貼り付けました
 @msg	no anchor points selected	アンカーポイントが選択されていません
 @msg	select at least two objects	オブジェクトを 2 つ以上選択してください
 @msg	exit isolation mode first	先に分離モードを終了してください

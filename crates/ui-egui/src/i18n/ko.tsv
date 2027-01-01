@@ -4156,6 +4156,7 @@ theme	Appearance	외관
 @msg	the clipboard has nothing that can be pasted	클립보드에 붙여넣을 수 있는 내용이 없습니다
 @msg	the clipboard couldn't be read	클립보드를 읽을 수 없었습니다
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	클립보드를 읽을 수 없어 이전에 복사한 내용을 붙여넣었습니다
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	클립보드에 붙여넣을 수 있는 내용이 없어 이전에 잘라낸 아트워크를 붙여넣었습니다
 @msg	no anchor points selected	선택한 앵커 포인트가 없습니다
 @msg	select at least two objects	개체를 두 개 이상 선택하세요
 @msg	exit isolation mode first	먼저 격리 모드를 종료하세요

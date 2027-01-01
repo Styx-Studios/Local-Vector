@@ -4133,6 +4133,7 @@ imageTrace	Outline	Kontur
 @msg	the clipboard has nothing that can be pasted	udklipsholderen har intet, der kan indsættes
 @msg	the clipboard couldn't be read	udklipsholderen kunne ikke læses
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	Udklipsholderen kunne ikke læses, så en tidligere kopi blev indsat
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	Udklipsholderen har intet, der kan indsættes, så den grafik, der blev klippet tidligere, blev indsat
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` er ikke en farve som "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: højst {MAX_TABLE} farver
 @msg	command `{0}` is not available right now: {1}	kommandoen `{0}` er ikke tilgængelig lige nu: {1}

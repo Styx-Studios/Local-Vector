@@ -3923,6 +3923,7 @@ axis	Both	Her İkisi
 @msg	the clipboard has nothing that can be pasted	panoda yapıştırılabilecek bir şey yok
 @msg	the clipboard couldn't be read	pano okunamadı
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	Pano okunamadı, bu yüzden önceki bir kopya yapıştırıldı
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	Panoda yapıştırılabilecek bir şey yok, bu yüzden daha önce kesilen çizim yapıştırıldı
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}`, "#ff8800" gibi bir renk değil
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: en fazla {MAX_TABLE} renginde
 @msg	command `{0}` is not available right now: {1}	`{0}` komutu şu anda kullanılamıyor: {1}

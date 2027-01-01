@@ -1851,6 +1851,7 @@ file-filter	Templates	範本
 @msg	the clipboard has nothing that can be pasted	剪貼簿中沒有可貼上的內容
 @msg	the clipboard couldn't be read	無法讀取剪貼簿
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	無法讀取剪貼簿，因此貼上了先前複製的內容
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	剪貼簿中沒有可貼上的內容，因此貼上了先前剪下的圖稿
 @msg	no anchor points selected	未選取錨點
 @msg	select at least two objects	請選取至少兩個物件
 @msg	exit isolation mode first	請先結束隔離模式

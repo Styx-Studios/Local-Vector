@@ -4284,6 +4284,7 @@ imageTrace	Outline	Kontur
 @msg	the clipboard has nothing that can be pasted	w schowku nie ma niczego, co można wkleić
 @msg	the clipboard couldn't be read	nie udało się odczytać schowka
 @msg	The clipboard couldn't be read, so an earlier copy was pasted	Nie udało się odczytać schowka, więc wklejono wcześniejszą kopię
+@msg	Nothing on the clipboard can be pasted, so the art cut earlier was pasted	W schowku nie ma niczego, co można wkleić, więc wklejono wyciętą wcześniej grafikę
 @msg	colorTable.{what}: `{h}` is not a colour such as "#ff8800"	colorTable.{what}: `{h}` nie jest kolorem w rodzaju "#ff8800"
 @msg	colorTable.{what}: at most {MAX_TABLE} colours	colorTable.{what}: maksymalnie {MAX_TABLE} kolorów
 @msg	command `{0}` is not available right now: {1}	polecenie `{0}` jest teraz niedostępne: {1}

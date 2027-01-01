@@ -97,6 +97,8 @@ struct Shared {
     stamp: Option<u64>,
     /// The system clipboard held it, in a format that Paste reads back everywhere.
     held: bool,
+    /// It was cut, and not pasted yet: the internal clipboard has the only copy of that art.
+    cut: bool,
 }
 
 /// Why nothing is pasted when the system clipboard holds nothing Paste can take (it is empty, or holds
@@ -109,6 +111,10 @@ pub(crate) const UNREADABLE: &str = "the clipboard couldn't be read";
 /// What the status bar says of a paste that took the internal clipboard because the system's couldn't be
 /// read, when something else was copied since.
 pub(crate) const EARLIER_COPY: &str = "The clipboard couldn't be read, so an earlier copy was pasted";
+
+/// What the status bar says of a paste that took the art cut last, which nothing else keeps, because the
+/// system clipboard holds nothing Paste can take.
+pub(crate) const EARLIER_CUT: &str = "Nothing on the clipboard can be pasted, so the art cut earlier was pasted";
 
 /// What a Paste does without the system clipboard: it takes the internal one, with what the status bar
 /// then says, or pastes nothing, for the reason given.
@@ -159,7 +165,7 @@ pub(crate) fn import_command(f: &Flavour, center: Option<[f64; 2]>) -> (&'static
 }
 
 impl LocalvectorApp {
-    /// After Copy or Cut: offer the copied objects to other apps. With the system clipboard
+    /// After Copy, or Cut (`cut`): offer the copied objects to other apps. With the system clipboard
     /// service, the background worker makes the formats from a copy of the clipboard
     /// ([`background::run`]) and they are written when they are ready. While the worker has a
     /// save, an export, a print or a recovery copy to finish, they are made and written at once
@@ -169,7 +175,7 @@ impl LocalvectorApp {
     /// while a text field or type has the keyboard the app waits for them
     /// ([`Self::write_formats_before_text_input`]). Once they are written, the status bar shows
     /// the first of the PNG's and PDF's warnings.
-    pub(crate) fn publish_clipboard(&mut self) {
+    pub(crate) fn publish_clipboard(&mut self, cut: bool) {
         if self.services.system_clipboard.is_none() {
             if self.session.prefs.copy_as_svg {
                 self.clipboard_out = self.session.clipboard_svg();
@@ -179,7 +185,7 @@ impl LocalvectorApp {
         }
         // Until its formats are written, the system clipboard has not seen this copy.
         let stamp = self.clipboard_stamp();
-        self.share_clipboard(stamp, false);
+        self.clipboard_publishing.shared = Some(Shared { clipboard: self.session.clipboard.clone(), stamp, held: false, cut });
         let (clip, svg, pdf) = (self.session.clipboard.clone(), self.session.prefs.copy_as_svg, self.session.prefs.copy_as_pdf);
         let latest = self.clipboard_publishing.latest.clone();
         let n = latest.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
@@ -401,17 +407,22 @@ impl LocalvectorApp {
     /// What a Paste does when the system clipboard brought nothing: it holds nothing Paste can take, or it
     /// couldn't be read (`unreadable`), which says nothing of what it holds. The internal clipboard is
     /// pasted while it is the last copy known, and not once it is known to be older than what the system
-    /// clipboard holds ([`Self::internal_copy_is_old`]), unless that couldn't be read: then it is, and the
-    /// status bar says so.
+    /// clipboard holds ([`Self::internal_copy_is_old`]). Two older copies are pasted, and the status bar
+    /// says so: one where the system clipboard couldn't be read, and art that was cut and not pasted yet,
+    /// which would be lost.
     pub(crate) fn without_the_clipboard(&mut self, unreadable: bool) -> Fallback {
         // Without a document, the paste says so itself.
         if self.session.clipboard.is_empty() && self.session.active().is_some() {
             return Err(if unreadable { UNREADABLE } else { NOTHING });
         }
-        match (self.internal_copy_is_old(), unreadable) {
-            (false, _) => Ok(None),
-            (true, true) => Ok(Some(EARLIER_COPY)),
-            (true, false) => Err(NOTHING),
+        if !self.internal_copy_is_old() {
+            return Ok(None);
+        }
+        let cut = self.clipboard_publishing.shared.as_ref().is_some_and(|shared| shared.cut);
+        match (unreadable, cut) {
+            (true, _) => Ok(Some(EARLIER_COPY)),
+            (false, true) => Ok(Some(EARLIER_CUT)),
+            (false, false) => Err(NOTHING),
         }
     }
 
@@ -419,11 +430,17 @@ impl LocalvectorApp {
     /// a Paste says in the status bar where its art came from when that may not be what the user expects.
     pub(crate) fn clipboard_command_ran(&mut self, id: &str) {
         if matches!(id, "edit.copy" | "edit.cut") {
-            self.publish_clipboard();
-        } else if id.starts_with("edit.paste")
-            && let Some(note) = self.clipboard_publishing.note.take()
-        {
-            self.status(note);
+            self.publish_clipboard(id == "edit.cut");
+        } else if id.starts_with("edit.paste") {
+            // The paste may have taken another clipboard than the cut's (one given before the cut).
+            if let Some(shared) = self.clipboard_publishing.shared.as_mut().filter(|shared| shared.cut)
+                && shared.clipboard == self.session.clipboard
+            {
+                shared.cut = false;
+            }
+            if let Some(note) = self.clipboard_publishing.note.take() {
+                self.status(note);
+            }
         }
     }
 
@@ -435,7 +452,7 @@ impl LocalvectorApp {
     /// The internal clipboard is the copy of when the system clipboard had the number `stamp`;
     /// `held`: the system clipboard held it then.
     pub(crate) fn share_clipboard(&mut self, stamp: Option<u64>, held: bool) {
-        self.clipboard_publishing.shared = Some(Shared { clipboard: self.session.clipboard.clone(), stamp, held });
+        self.clipboard_publishing.shared = Some(Shared { clipboard: self.session.clipboard.clone(), stamp, held, cut: false });
     }
 
     /// Whether the system clipboard was replaced or emptied after the copy on the internal one, so

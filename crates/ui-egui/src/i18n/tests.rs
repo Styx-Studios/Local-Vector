@@ -318,9 +318,9 @@ fn bundled_catalogs_are_consistent() {
 /// constants, which the scan behind [`untranslated_report`] doesn't read.
 #[test]
 fn paste_messages_are_translated_in_every_language() {
-    use crate::sysclip::{EARLIER_COPY, NOTHING, UNREADABLE, not_pasted};
+    use crate::sysclip::{EARLIER_COPY, EARLIER_CUT, NOTHING, UNREADABLE, not_pasted};
     for lang in Lang::all().filter(|l| *l != Lang::EN) {
-        for s in [not_pasted(NOTHING), not_pasted(UNREADABLE), EARLIER_COPY.to_string()] {
+        for s in [not_pasted(NOTHING), not_pasted(UNREADABLE), EARLIER_COPY.to_string(), EARLIER_CUT.to_string()] {
             let shown = message(lang, &s);
             assert!(shown != s && !shown.contains("clipboard"), "{}: {shown}", lang.code());
         }
