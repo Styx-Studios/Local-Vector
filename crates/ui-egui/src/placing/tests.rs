@@ -164,23 +164,38 @@ impl crate::SystemClipboard for OtherApps {
 }
 
 /// [`OtherApps`] that copied after the app did: the clipboard held the app's copy before theirs.
-struct TookOurs(OtherApps);
+struct TookOurs {
+    others: OtherApps,
+    /// The system numbers what the clipboard holds: how many copies it has seen.
+    copies: Option<u64>,
+    /// The app's copy is the last one: theirs comes once the app has noted its number.
+    wrote: bool,
+}
 
 impl crate::SystemClipboard for TookOurs {
     fn write(&mut self, _: &[Flavour]) -> Result<(), String> {
+        self.copies = self.copies.map(|n| n + 1);
+        self.wrote = true;
         Ok(())
+    }
+    fn stamp(&mut self) -> Option<u64> {
+        let now = self.copies;
+        if std::mem::take(&mut self.wrote) {
+            self.copies = now.map(|n| n + 1);
+        }
+        now
     }
     fn holds_ours(&mut self) -> bool {
         false
     }
     fn read(&mut self, mimes: &[&'static str]) -> Option<Flavour> {
-        self.0.read(mimes)
+        self.others.read(mimes)
     }
     fn has(&mut self, mimes: &[&'static str]) -> bool {
-        self.0.has(mimes)
+        self.others.has(mimes)
     }
     fn read_deferred(&mut self, mimes: &[&'static str]) -> Option<crate::ClipboardRead> {
-        self.0.read_deferred(mimes)
+        self.others.read_deferred(mimes)
     }
 }
 
@@ -247,21 +262,22 @@ fn a_bitmap_the_user_pastes_is_read_off_the_ui_thread() {
 }
 
 /// A bitmap the host can't convert, copied in another app after the app's own copy: that older copy
-/// is not pasted in its place, and the status bar says that nothing was, as at once.
+/// is not pasted in its place, and the status bar says that nothing was, as at once, whether or not the
+/// system numbers what the clipboard holds.
 #[test]
 fn a_bitmap_that_cant_be_converted_does_not_bring_an_older_copy_back() {
-    for background in [false, true] {
+    for (background, copies) in [(false, None), (false, Some(0)), (true, None), (true, Some(0))] {
         let mut app = app(background);
         let others = OtherApps { bitmap: None, text: None, converts: true, thread: Arc::new(Mutex::new(None)), holds: vec![] };
-        app.services.system_clipboard = Some(Box::new(TookOurs(others)));
+        app.services.system_clipboard = Some(Box::new(TookOurs { others, copies, wrote: false }));
         app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 20, "height": 20})).unwrap();
         app.run("edit.copy", json!({})).unwrap();
         let (before, copied) = (state(&app), app.session.clipboard.clone());
         crate::menus::invoke(&mut app, "edit.paste", json!({}));
         assert_eq!(app.placing.pending.len(), usize::from(background));
         placed(&mut app);
-        assert_eq!(app.ui.status, "Couldn't paste from the clipboard: clipboard is empty", "background: {background}");
-        assert!(state(&app) == before && app.session.clipboard == copied, "background: {background}: nothing changes");
+        assert_eq!(app.ui.status, "Couldn't paste from the clipboard: clipboard is empty", "background: {background}, {copies:?}");
+        assert!(state(&app) == before && app.session.clipboard == copied, "background: {background}, {copies:?}: nothing changes");
     }
 }
 
