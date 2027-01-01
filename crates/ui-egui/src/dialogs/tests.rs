@@ -1781,6 +1781,44 @@ fn free_distort_reset_puts_the_corners_back() {
     assert_eq!((effects.len(), effects[0].params["corners"].clone()), (1, rest));
 }
 
+/// An angle with more places than the 3D dialog shows (123.456, shown as 123.5°) is not rounded by Tab going through
+/// its field: OK stores the same settings, in the same undo steps, as OK without touching the dialog.
+#[test]
+fn tab_through_a_3d_dialogs_number_keeps_its_places() {
+    const ANGLE: f64 = 123.456;
+    // The number of the field that has the keyboard.
+    let focused = |out: &egui::FullOutput| {
+        let tree = out.platform_output.accesskit_update.as_ref().expect("an accessibility tree");
+        let (_, node) = tree.nodes.iter().find(|(id, _)| *id == tree.focus)?;
+        (node.role() == egui::accesskit::Role::SpinButton).then(|| node.numeric_value()).flatten()
+    };
+    let accepted = |tab: bool| {
+        let mut app = app();
+        app.run("path.create", json!({"d": "M150 40 L180 60 L180 140 L150 160"})).unwrap();
+        app.run("select.all", json!({})).unwrap();
+        app.run("effect.apply", json!({"effect": localvector_effects::REVOLVE, "params": {"angle": ANGLE}})).unwrap();
+        app.run("effect.dialog", json!({"effect": localvector_effects::REVOLVE, "index": 0})).unwrap();
+        let mut f = Frames::new();
+        f.run(&mut app, vec![]);
+        if tab {
+            let reached = (0..40).any(|_| {
+                f.key(&mut app, egui::Key::Tab, egui::Modifiers::NONE);
+                focused(&f.run(&mut app, vec![])) == Some(ANGLE)
+            });
+            assert!(reached, "Tab reaches the angle's field");
+            f.key(&mut app, egui::Key::Tab, egui::Modifiers::NONE);
+            assert_ne!(focused(&f.run(&mut app, vec![])), Some(ANGLE), "and leaves it");
+        }
+        assert_eq!(app.ui.dialog.as_ref().unwrap().fields["angle"], json!(ANGLE), "tab: {tab}");
+        confirm(&mut app).unwrap();
+        let s = app.session.active().unwrap();
+        let params = s.doc.node(s.selection.objects[0]).unwrap().appearance.effects[0].params.clone();
+        assert_eq!(params["angle"], json!(ANGLE), "tab: {tab}");
+        (params, s.history.undo.len())
+    };
+    assert_eq!(accepted(true), accepted(false));
+}
+
 /// While Alt is held, the Flare Tool Options' Cancel button reads Reset; Reset puts every option
 /// back to the tool's default and leaves the dialog open, letting Alt go shows Cancel again, and OK
 /// keeps the defaults.

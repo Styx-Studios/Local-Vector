@@ -259,3 +259,30 @@ fn panel_easing_type_ramp_and_shift_edit_the_blend_and_undo() {
     let text = crate::tests_labels::painted_text(&mut app, |app, ui| crate::dialogs::show(app, ui.ctx()));
     assert!(!text.contains("Ease In:") && !text.contains("Ramp:") && !text.contains("Color Ease"), "{text}");
 }
+
+/// Ramp and Shift with more places than the panel shows: Tab through the whole panel changes neither, and leaves no
+/// undo step.
+#[test]
+fn tab_through_ramp_and_shift_changes_nothing() {
+    let mut app = app();
+    let id = NodeId(app.run("object.blend.make", json!({"smooth": true, "orientation": "path"})).unwrap()["id"].as_u64().unwrap());
+    app.run("object.blend.options", json!({"ramp": 33.3456789, "colorShift": 12.3456789})).unwrap();
+    let (before, steps) = (spec(&app, id), undo_depth(&app));
+    let mut f = Frames::new();
+    f.run(&mut app, vec![]);
+    let mut visited = vec![];
+    for _ in 0..40 {
+        let tab = |pressed| Event::Key { key: egui::Key::Tab, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+        f.run(&mut app, vec![tab(true)]);
+        f.run(&mut app, vec![tab(false)]);
+        let out = f.run(&mut app, vec![]);
+        let tree = out.platform_output.accesskit_update.as_ref().expect("an accessibility tree");
+        let focused = tree.nodes.iter().find(|(id, _)| *id == tree.focus).map(|(_, node)| node);
+        visited.extend(focused.filter(|n| n.role() == egui::accesskit::Role::SpinButton).and_then(|n| n.numeric_value()));
+    }
+    for number in [33.3456789, 12.3456789] {
+        assert!(visited.iter().any(|v| (v - number).abs() < 1e-9), "Tab went through the field of {number}: {visited:?}");
+    }
+    assert_eq!(spec(&app, id), before);
+    assert_eq!(undo_depth(&app), steps);
+}
