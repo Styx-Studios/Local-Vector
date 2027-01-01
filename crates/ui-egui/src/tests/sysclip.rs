@@ -722,8 +722,11 @@ fn a_paste_event_pastes_once() {
 const NOTHING_TO_PASTE: &str = "Couldn't paste from the clipboard: the clipboard has nothing that can be pasted";
 const NOT_READ: &str = "Couldn't paste from the clipboard: the clipboard couldn't be read";
 
+/// The formats another app puts on the clipboard, with their bytes.
+type Flavours = Vec<(&'static str, Vec<u8>)>;
+
 /// What the clipboard holds once it was emptied, or holds only what Paste can't take.
-fn nothing_to_take() -> [(&'static str, Vec<(&'static str, Vec<u8>)>); 4] {
+fn nothing_to_take() -> [(&'static str, Flavours); 4] {
     [
         ("emptied", vec![]),
         ("cleared with an empty text", vec![(TEXT, vec![])]),
