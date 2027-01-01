@@ -790,7 +790,7 @@ fn a_copy_older_than_what_the_clipboard_holds_is_not_pasted() {
     }
 }
 
-/// Art that was cut is nowhere but on the app's own clipboard: it is still pasted once the system's was
+/// Art that was cut and not pasted yet could be lost: it is still pasted once the system clipboard was
 /// emptied or holds only what Paste can't take, and the status bar says that it is the art cut earlier.
 /// Pasted once, it is a copy like another.
 #[test]

@@ -282,8 +282,8 @@ fn a_bitmap_that_cant_be_converted_does_not_bring_an_older_copy_back() {
     }
 }
 
-/// The same bitmap after a Cut: the art that was cut is pasted, as nothing else keeps it, and the status
-/// bar says so, as at once.
+/// The same bitmap after a Cut: the art that was cut is pasted, as it could be lost, and the status bar
+/// says so, as at once.
 #[test]
 fn a_bitmap_that_cant_be_converted_pastes_the_art_cut_before_it() {
     for (background, copies) in [(false, None), (false, Some(0)), (true, None), (true, Some(0))] {

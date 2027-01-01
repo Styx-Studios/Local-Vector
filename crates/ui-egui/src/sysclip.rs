@@ -27,7 +27,8 @@ pub trait SystemClipboard {
     fn holds_ours(&mut self) -> bool;
     /// The first of `mimes` the clipboard holds, `None` when it holds none of them; `image/*` is any
     /// bitmap (returned as PNG, BMP…). Err: what it holds can't be known, or couldn't be read (another
-    /// app has it open).
+    /// app has it open). Not every host can tell: on X11 an owner that doesn't answer in time reads as
+    /// `None`.
     fn read(&mut self, mimes: &[&'static str]) -> Result<Option<Flavour>, String>;
     /// Does the clipboard hold one of `mimes`? Cheap enough to ask a few times a second.
     fn has(&mut self, mimes: &[&'static str]) -> bool;
@@ -97,7 +98,7 @@ struct Shared {
     stamp: Option<u64>,
     /// The system clipboard held it, in a format that Paste reads back everywhere.
     held: bool,
-    /// It was cut, and not pasted yet: the internal clipboard has the only copy of that art.
+    /// It was cut, and not pasted yet: unless the Cut was undone, the art is no longer in the document.
     cut: bool,
 }
 
@@ -113,7 +114,7 @@ pub(crate) const UNREADABLE: &str = "the clipboard couldn't be read";
 /// read, when something else may have been copied since, or was and the art pasted is a cut.
 pub(crate) const EARLIER_COPY: &str = "The clipboard couldn't be read, so an earlier copy was pasted";
 
-/// What the status bar says of a paste that took the art cut last, which nothing else keeps, because the
+/// What the status bar says of a paste that took the art cut last, not pasted until then, because the
 /// system clipboard holds nothing Paste can take.
 pub(crate) const EARLIER_CUT: &str = "Nothing on the clipboard can be pasted, so the art cut earlier was pasted";
 
