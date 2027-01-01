@@ -83,10 +83,12 @@ fn a_paste_chord_that_comes_as_its_key_pastes_as_it_goes_down() {
     ] {
         assert_eq!(shortcuts::textless_paste(&event), None, "{what}");
     }
-    // The text found meanwhile takes the key's place.
-    let mut events = key(Key::V, true, false, cmd);
-    shortcuts::give_text(&mut events, "words".into());
-    assert_eq!(events, [Event::Paste("words".into())]);
+    // The text found meanwhile takes the place of each press, and of no repeat.
+    let [press] = key(Key::V, true, false, cmd);
+    let [repeat] = key(Key::V, true, true, cmd);
+    let mut events = [press.clone(), repeat.clone(), press];
+    shortcuts::give_text(&mut events, "words");
+    assert_eq!(events, [Event::Paste("words".into()), repeat, Event::Paste("words".into())]);
 }
 
 #[test]

@@ -273,7 +273,7 @@ impl LocalvectorApp {
                 && self.services.system_clipboard.as_mut().is_some_and(|cb| cb.holds_ours())
                 && let Some(text) = self.system_clipboard_text()
             {
-                ctx.input_mut(|i| crate::shortcuts::give_text(&mut i.events, text));
+                ctx.input_mut(|i| crate::shortcuts::give_text(&mut i.events, &text));
             }
             return;
         }
@@ -288,7 +288,7 @@ impl LocalvectorApp {
                 _ => true,
             });
             if textless && let Some(text) = text {
-                crate::shortcuts::give_text(&mut i.events, text);
+                crate::shortcuts::give_text(&mut i.events, &text);
             }
         });
     }

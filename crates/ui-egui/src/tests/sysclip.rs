@@ -683,6 +683,27 @@ fn a_paste_chord_that_comes_as_its_key_pastes_once() {
     }
 }
 
+/// Cmd+V pressed twice before one slow frame is two pastes, each its own undo step; the repeats of a held
+/// press are none. A press that found text then is one too, beside one that came as its key.
+#[test]
+fn each_press_in_a_frame_is_a_paste() {
+    let (v, cmd) = (egui::Key::V, egui::Modifiers::COMMAND);
+    let (down, up) = (|| key(v, true, cmd), || key(v, false, cmd));
+    for (what, events, pastes) in [
+        ("two presses", vec![down(), up(), down(), up()], 2),
+        ("a press held", vec![down(), down(), down(), up()], 1),
+        ("a press that found text after one that did not", vec![down(), up(), egui::Event::Paste("words".into())], 2),
+    ] {
+        let (mut app, board) = app();
+        frame(&mut app, vec![]);
+        copy_elsewhere(&board, vec![(PNG, blue_png())]);
+        let steps = undo_steps(&app);
+        frame(&mut app, events);
+        frame(&mut app, vec![]);
+        assert_eq!((count(&app), undo_steps(&app) - steps), (pastes, pastes), "{what}");
+    }
+}
+
 /// A browser reports the chord's key beside the Paste or PasteImage event of what the clipboard holds:
 /// one paste. Its key alone, with no service to read the clipboard, pastes the app's copy once.
 #[test]

@@ -34,38 +34,46 @@ fn pastes(key: Key, held: Modifiers) -> bool {
     key == Key::Paste || (held.command_only() && key == Key::V) || (cfg!(windows) && held.shift && key == Key::Insert)
 }
 
-/// Where `events` press a paste chord the host found neither text nor a picture for, and its modifiers.
+/// The modifiers of the paste chord that `event` presses as its key: one the host found neither text nor a
+/// picture for.
 ///
-/// The window integration answers a paste chord in one of two ways, never both: with the Paste or
-/// PasteImage event of what the clipboard holds, or, when it holds neither (nothing, a PDF, copied
-/// files), with the chord's own key. The repeats of a held one are not another paste.
-fn textless_press(events: &[egui::Event]) -> Option<(usize, Modifiers)> {
-    events.iter().enumerate().find_map(|(at, e)| match e {
-        egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } if pastes(*key, *modifiers) => Some((at, *modifiers)),
+/// The window integration answers each press of a paste chord in one of two ways, never both: with the
+/// Paste or PasteImage event of what the clipboard holds, or, when it holds neither (nothing, a PDF, copied
+/// files), with the chord's own key. So each such press is a paste of its own, and the repeats of a held one
+/// ([`repeats_paste`]) are not.
+pub(super) fn textless_press(event: &egui::Event) -> Option<Modifiers> {
+    match event {
+        egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } if pastes(*key, *modifiers) => Some(*modifiers),
         _ => None,
-    })
+    }
 }
 
-/// The modifiers of the paste chord that came in `events` as its key ([`textless_press`]).
+/// Whether `event` is the repeat of a paste chord held, which came as its key.
+pub(super) fn repeats_paste(event: &egui::Event) -> bool {
+    matches!(event, egui::Event::Key { key, pressed: true, repeat: true, modifiers, .. } if pastes(*key, *modifiers))
+}
+
+/// The modifiers of the first paste chord that came in `events` as its key ([`textless_press`]).
 pub(crate) fn textless_paste(events: &[egui::Event]) -> Option<Modifiers> {
-    textless_press(events).map(|(_, held)| held)
+    events.iter().find_map(textless_press)
 }
 
-/// Take the presses of a paste chord out of `events` once it is handled as a paste: the shortcuts would
-/// run the chord's command from its key as well, and paste twice. `brought`: a Paste or PasteImage event
-/// came too, which any V chord asks for (Cmd+Shift+V, Paste in Place), and a host such as a browser
-/// reports beside the key. Without one, the key of such a chord is its own shortcut's.
-pub(super) fn take_presses(events: &mut Vec<egui::Event>, brought: bool) {
+/// Take the presses of the paste chords out of `events`, where a host such as a browser reports the key
+/// beside the Paste or PasteImage event it caused: the shortcuts would run the chord's command from its key
+/// as well, and paste twice. Any V chord asks for such an event (Cmd+Shift+V, Paste in Place).
+pub(super) fn take_presses(events: &mut Vec<egui::Event>) {
     events.retain(|e| match e {
-        egui::Event::Key { key, pressed: true, modifiers, .. } => !(pastes(*key, *modifiers) || (brought && modifiers.command && *key == Key::V)),
+        egui::Event::Key { key, pressed: true, modifiers, .. } => !(pastes(*key, *modifiers) || (modifiers.command && *key == Key::V)),
         _ => true,
     });
 }
 
-/// Make the paste chord that came in `events` as its key the paste of `text`. The event takes the
-/// key's place: with both, the Type tool would paste twice.
-pub(crate) fn give_text(events: &mut [egui::Event], text: String) {
-    if let Some(press) = textless_press(events).and_then(|(at, _)| events.get_mut(at)) {
-        *press = egui::Event::Paste(text);
+/// Make each paste chord that came in `events` as its key a paste of `text`. The event takes the key's
+/// place: with both, the Type tool would paste twice.
+pub(crate) fn give_text(events: &mut [egui::Event], text: &str) {
+    for event in events {
+        if textless_press(event).is_some() {
+            *event = egui::Event::Paste(text.to_string());
+        }
     }
 }
