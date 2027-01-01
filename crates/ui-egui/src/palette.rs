@@ -436,7 +436,10 @@ mod tests {
         let in_the_menus_order = commands(&window.app, &window.ctx, Lang::EN);
         let first = craft_palette::filter("duplicate", &in_the_menus_order)[0];
         assert_ne!(in_the_menus_order[first].id, "edit.duplicate", "only the order for the whole name puts it first");
+        // Not the tool of the V that follows the Enter.
+        window.app.select_tool("rectangle");
         let tool = window.app.session.tool_id().to_string();
+        assert_eq!(tool, "rectangle");
         let at_once = vec![text("duplicate"), key(Key::Enter, true)];
         let in_two_bits = vec![text("dupli"), text("cate"), key(Key::Enter, true), key(Key::Enter, false), text("v")];
         for (copies, events) in [(2, at_once), (3, in_two_bits)] {
